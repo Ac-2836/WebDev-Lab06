@@ -147,9 +147,10 @@ Source: Lab 06 slides (Media Social Architecture, AI Agents for Web Dev &
   `eslint-plugin-react-hooks`.
 - Local services (Docker, no account needed): MongoDB 8 single-node
   replica set `lab6-mongo` on port 27019 (Change Streams need a replica
-  set), soketi `lab6-soketi` on port 6002 (Pusher protocol), MinIO
-  `lab6-minio` on ports 9000/9001 (S3-compatible object storage standing
-  in for Cloudflare R2), Firebase Auth Emulator on `127.0.0.1:9099` with
+  set), soketi `lab6-soketi` on port 6002 (Pusher protocol), RustFS
+  `lab6-s3` on port 9000 (S3-compatible object storage standing in for
+  Cloudflare R2; the `minio/minio` image can no longer be pulled from
+  Docker Hub, and quay.io answers 401), Firebase Auth Emulator on `127.0.0.1:9099` with
   project id `demo-lab6`. A real R2 / Pusher / Firebase project only
   changes `.env` values.
 - Mandatory artifacts: `docs/project-rules.md`, `docs/TASK_DECOMPOSITION.md`
@@ -320,7 +321,7 @@ the source. Commit scope is the sprint (`sprint1`, `sprint2`, `sprint3`).
   })`. Answers `{ uploadUrl, publicUrl, expiresIn }`. 401 without a valid
   token, 400 for a bad MIME type or size.
 - The S3 client reads `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`,
-  credentials and `forcePathStyle` from the environment (MinIO locally,
+  credentials and `forcePathStyle` from the environment (RustFS locally,
   R2 in production). `CDN_BASE_URL` builds the public URL.
 - `Post` model (slide 25): `authorUid` (indexed), `username`, `caption`,
   `mediaUrl`, all required, `timestamps: true`, index `{ createdAt: -1 }`.
