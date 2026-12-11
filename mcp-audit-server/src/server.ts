@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
@@ -8,7 +6,7 @@ import {
   type Finding,
   type SourceFile,
 } from './scanners.ts';
-import { readProjectFiles } from './walk.ts';
+import { readProjectFiles, resolveScanDir } from './walk.ts';
 
 const InputSchema = z.object({
   dir: z
@@ -34,21 +32,6 @@ const failure = (text: string) => ({
   isError: true,
   content: [{ type: 'text' as const, text }],
 });
-
-/** Resolves dir inside root, or returns why it cannot be scanned. */
-async function resolveScanDir(
-  root: string,
-  dir: string
-): Promise<{ abs: string } | { error: string }> {
-  const abs = resolve(root, dir);
-  const rel = relative(root, abs);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
-    return { error: `"${dir}" is outside the project root` };
-  }
-  const info = await stat(abs).catch(() => null);
-  if (!info?.isDirectory()) return { error: `Directory "${dir}" not found` };
-  return { abs };
-}
 
 interface AuditServerOptions {
   root: string;
