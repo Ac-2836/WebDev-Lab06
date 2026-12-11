@@ -150,7 +150,7 @@ Source: Lab 06 slides (Media Social Architecture, AI Agents for Web Dev &
   set), soketi `lab6-soketi` on port 6002 (Pusher protocol), RustFS
   `lab6-s3` on port 9000 (S3-compatible object storage standing in for
   Cloudflare R2; the `minio/minio` image can no longer be pulled from
-  Docker Hub, and quay.io answers 401), Firebase Auth Emulator on `127.0.0.1:9099` with
+  Docker Hub, and quay.io answers 401), Firebase Auth Emulator on `127.0.0.1:9199` with
   project id `demo-lab6`. A real R2 / Pusher / Firebase project only
   changes `.env` values.
 - Mandatory artifacts: `docs/project-rules.md`, `docs/TASK_DECOMPOSITION.md`
