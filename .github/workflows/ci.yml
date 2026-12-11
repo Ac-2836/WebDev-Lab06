@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+      # Pusher-protocol server the built client connects to in the e2e run.
+      soketi:
+        image: quay.io/soketi/soketi:1.6-16-debian
+        ports: ['6002:6001']
+        env:
+          SOKETI_DEFAULT_APP_ID: lab6
+          SOKETI_DEFAULT_APP_KEY: lab6-key
+          SOKETI_DEFAULT_APP_SECRET: lab6-secret
+    env:
+      # Overrides the .env value: the service runs standalone on 27017.
+      MONGODB_URI: mongodb://localhost:27017/lab6?directConnection=true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Placeholder values only; real secrets never live in the repo.
+      - run: cp .env.example .env
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit and API tests
+        run: npm test
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E accessibility suite
+        run: npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
