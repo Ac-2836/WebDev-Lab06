@@ -3,13 +3,11 @@ import { signOut } from 'firebase/auth';
 import { AuthDialog } from './auth/AuthDialog.tsx';
 import { useAuthUser } from './auth/useAuthUser.ts';
 import { EvidenceUploadForm } from './components/EvidenceUploadForm.tsx';
-import { PostStream } from './components/PostStream.tsx';
+import { FeedLoader } from './components/FeedLoader.tsx';
 import { StoriesStrip } from './components/StoriesStrip.tsx';
 import styles from './components/Feed.module.css';
-import { SEED_STORIES, seedPosts } from './data/seed.ts';
+import { SEED_STORIES } from './data/seed.ts';
 import { auth } from './lib/firebase.ts';
-
-const INITIAL_POSTS = seedPosts();
 
 export function App() {
   const user = useAuthUser();
@@ -47,7 +45,7 @@ export function App() {
             <StoriesStrip stories={SEED_STORIES} />
             <EvidenceUploadForm signedIn={Boolean(user)} />
           </div>
-          <PostStream initialPosts={INITIAL_POSTS} />
+          <FeedLoader />
         </div>
       </main>
       <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />

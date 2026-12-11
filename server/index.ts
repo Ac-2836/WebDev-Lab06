@@ -1,10 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { initializeApp } from 'firebase-admin/app';
+import Pusher from 'pusher';
 import { createApp } from './app.ts';
 import { connectMongo } from './db-connect.ts';
 import { createMediaRouter } from './media/routes.ts';
 import { createStorage, storageConfigFromEnv } from './media/storage.ts';
+import { watchPosts } from './posts/change-stream.ts';
 import { createPostsRouter } from './posts/routes.ts';
+import { seedPosts } from './posts/seed.ts';
 
 const { PORT, CLIENT_ORIGIN, MONGODB_URI } = process.env;
 if (!PORT || !CLIENT_ORIGIN) {
@@ -17,6 +20,21 @@ initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
 await connectMongo(MONGODB_URI);
 const storageConfig = storageConfigFromEnv();
 const storage = createStorage(storageConfig);
+await seedPosts(CLIENT_ORIGIN);
+
+const pusher = new Pusher({
+  appId: process.env.PUSHER_APP_ID ?? '',
+  key: process.env.PUSHER_KEY ?? '',
+  secret: process.env.PUSHER_SECRET ?? '',
+  cluster: process.env.PUSHER_CLUSTER ?? 'mt1',
+  useTLS: process.env.PUSHER_USE_TLS !== 'false',
+  // Host/port only for a local soketi; hosted Pusher uses the cluster.
+  ...(process.env.PUSHER_HOST && {
+    host: process.env.PUSHER_HOST,
+    port: process.env.PUSHER_PORT,
+  }),
+});
+const stopWatching = watchPosts({ pusher });
 
 // SERVE_CLIENT=true (production): the same service serves the Vite build.
 const staticDir =
@@ -38,8 +56,9 @@ const server = app.listen(Number(PORT), () => {
 
 // Hosting platforms send SIGTERM on deploys; Ctrl+C sends SIGINT.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
     server.close();
+    await stopWatching();
     process.exit(0);
   });
 }
