@@ -52,7 +52,9 @@ afterAll(() => {
   server.close();
 });
 
-beforeEach(() => signSpy.mockClear());
+beforeEach(() => {
+  signSpy.mockClear();
+});
 
 const sign = (body: unknown, token?: string) =>
   fetch(`${base}/api/v2/media/sign`, {
