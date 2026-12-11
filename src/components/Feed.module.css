@@ -136,6 +136,9 @@
 
 .uploadForm {
   display: grid;
+  /* minmax(0, 1fr): a file input's font-dependent min-content width must
+     not widen the column past the panel (23 px overflow on Linux fonts). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
@@ -146,6 +149,7 @@
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 
