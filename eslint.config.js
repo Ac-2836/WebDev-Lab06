@@ -16,6 +16,12 @@ export default tseslint.config(
     rules: {
       'no-var': 'error',
       'prefer-const': 'error',
+      // A leading underscore marks a parameter kept for its position
+      // (Express error handlers, mock signatures).
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
     },
   },
 );

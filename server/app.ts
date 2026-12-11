@@ -19,7 +19,6 @@ interface HttpError {
 
 // Express 5 routes rejected async handlers here; answers stay JSON.
 // Express detects an error handler by its four parameters.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
   if (err instanceof ZodError) {
     res.status(400).json({ error: 'Invalid request', issues: err.issues });
