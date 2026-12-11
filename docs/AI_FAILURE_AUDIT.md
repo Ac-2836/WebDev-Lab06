@@ -124,3 +124,35 @@
 - **Verification Evidence:** Before: `tsc --noEmit` 1 error (TS2322). After
   (commit `6ea1a41`): `tsc --noEmit` 0 errors, ESLint clean,
   `Test Files 7 passed (7)`, `Tests 51 passed (51)`.
+
+## AI Failure 04: qa agent test calls tool execute without the required context
+
+- **AI Prompt:** Task 3.5: fail test for the bounded QA agent with the
+  AI SDK mock model: 15-step cap, `applyPatch` held for approval,
+  read-only tools free, `applyPatch` confined to the project root.
+- **AI Generated Code:** `agent/qa-agent.test.ts` (commit `bc918bb`) called
+  the tool directly with the execution options of AI SDK 5/6:
+
+  ```ts
+  applyPatch.execute?.({ path: '../escape.txt', content: 'x' },
+    { toolCallId: 't1', messages: [] })
+  ```
+
+  In AI SDK 7.1 `ToolExecutionOptions` also requires `context`. The red
+  proof only ran ESLint on the test and Vitest against a stub; neither
+  type-checks, so the error stayed hidden, as in Failure 03.
+- **Risk:** `npm run typecheck` fails on `main`, so the CI type gate
+  (slide 32) blocks every later change; the same class of defect as
+  Failure 03, which shows the red-phase check was incomplete.
+- **Detection Method / DevTools Proof:** Task 3.6 verification: Vitest
+  `Tests 89 passed (89)`, but `tsc --noEmit` reported
+  `agent/qa-agent.test.ts(134,9): error TS2345: ... Property 'context' is
+  missing in type '{ toolCallId: string; messages: never[]; }' but required
+  in type 'ToolExecutionOptions<NoInfer<Context>>'`.
+- **Engineering Refactor / Manual Fix:** Pass `context: {}` in the options;
+  no assertion changed (commit `aaa842c`). Process fix: from Task 3.7 on,
+  the red proof runs `tsc --noEmit` against the throwaway stub as well, so
+  a test that does not type-check cannot be committed.
+- **Verification Evidence:** Before: `tsc --noEmit` 1 error (TS2345). After
+  (commit `a3c8b27`): `tsc --noEmit` 0 errors, ESLint clean,
+  `Test Files 11 passed (11)`, `Tests 89 passed (89)`.
