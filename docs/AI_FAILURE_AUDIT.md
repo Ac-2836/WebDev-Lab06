@@ -43,3 +43,47 @@
   `tsc --noEmit` and ESLint clean. The fixed test is still red against the
   throwaway stub (`Tests 4 failed (4)`), so it still catches a hook that
   opens no socket.
+
+## AI Failure 02: beforeEach returns the sign spy, so Vitest calls it as a teardown
+
+- **AI Prompt:** Task 2.1: fail test for `POST /api/v2/media/sign`: 401
+  without / with a bad token and nothing signed, 400 for bad MIME type or
+  size, 200 with a presigned PUT that signs content-type and content-length.
+- **AI Generated Code:** `server/media/media-api.test.ts` (commit `6101e9d`)
+  spied on the storage and cleared the spy with an expression-bodied arrow:
+
+  ```ts
+  const signSpy = vi.spyOn(storage, 'signUpload');
+  beforeEach(() => signSpy.mockClear());
+  ```
+
+  `mockClear()` returns the spy itself, so the hook returns a function.
+  Vitest treats a function returned from `beforeEach` as that test's
+  teardown and calls it after every test, here with no argument, so the
+  real `signUpload(undefined)` runs. The AI copied the Lab 5 one-liner
+  `beforeEach(() => Message.deleteMany({}))`, which returns a query
+  (awaited, not called), without checking what the new expression returns.
+- **Risk:** Every test in the file fails even when the route is correct,
+  so the contract test cannot turn green and blocks Task 2.2. The failure
+  points at `storage.ts` (`Cannot destructure property 'key' of
+  'undefined'`), which invites a wrong fix in production code, for example
+  making `signUpload` accept `undefined`.
+- **Detection Method / DevTools Proof:** Found in Task 2.2 verification.
+  With the real route the run was `Tests 10 failed`, every failure with
+  `TypeError: Cannot destructure property 'key' of 'undefined'` at
+  `signUpload server/media/storage.ts:38`, including the 401 test whose
+  route never reaches storage. Only the test file could call `signUpload`
+  without arguments; changing the hook to a block body (returns
+  `undefined`) and nothing else turned all 10 green, which confirms the
+  cause.
+- **Engineering Refactor / Manual Fix:** `beforeEach(() => {
+  signSpy.mockClear(); });` with no assertion changed (commit `5fdc888`).
+  The red proof of Task 2.1 still stands: its throwaway stub's
+  `signUpload` was `async () => ''`, so the stray teardown call did not
+  cause those failures.
+- **Verification Evidence:** Before: `Tests 10 failed (10)` in the media
+  suite. After, with the implementation (commit `265dbd3`): `Test Files 5
+  passed (5)`, `Tests 33 passed (33)`; `tsc --noEmit` and ESLint clean.
+  End-to-end on the running API with a real Auth Emulator token: no token
+  401, forged token 401, `image/gif` 400, 6 MiB 400, valid request 200,
+  presigned PUT to RustFS 200, public GET 200 (12 bytes).
