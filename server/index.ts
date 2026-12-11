@@ -3,6 +3,7 @@ import { initializeApp } from 'firebase-admin/app';
 import Pusher from 'pusher';
 import { createApp } from './app.ts';
 import { connectMongo } from './db-connect.ts';
+import { createAvatarRouter } from './media/avatar.ts';
 import { createMediaRouter } from './media/routes.ts';
 import { createStorage, storageConfigFromEnv } from './media/storage.ts';
 import { watchPosts } from './posts/change-stream.ts';
@@ -46,6 +47,7 @@ const app = createApp({
   clientOrigin: CLIENT_ORIGIN,
   routers: [
     createMediaRouter({ storage }),
+    createAvatarRouter({ storage }),
     createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl }),
   ],
   staticDir,
