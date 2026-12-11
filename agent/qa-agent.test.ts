@@ -131,7 +131,7 @@ describe('bounded qa agent', () => {
     await expect(
       applyPatch.execute?.(
         { path: '../escape.txt', content: 'x' },
-        { toolCallId: 't1', messages: [] }
+        { toolCallId: 't1', messages: [], context: {} }
       )
     ).rejects.toThrow(/outside/);
   });
