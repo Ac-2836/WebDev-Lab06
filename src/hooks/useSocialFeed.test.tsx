@@ -6,28 +6,35 @@ import { useSocialFeed } from './useSocialFeed.ts';
 type Handler = (data: unknown) => void;
 
 // Test double for pusher-js: records every client and its channel calls.
-const clients: FakePusher[] = [];
+// vi.mock is hoisted above every top-level statement, so the double must be
+// created inside vi.hoisted or the factory hits the class's TDZ.
+const { clients, FakePusher } = vi.hoisted(() => {
+  const clients: FakePusher[] = [];
 
-class FakePusher {
-  handlers: Record<string, Handler> = {};
-  channel = {
-    bind: vi.fn((event: string, fn: Handler) => {
-      this.handlers[event] = fn;
-    }),
-    unbind_all: vi.fn(),
-  };
-  subscribe = vi.fn(() => this.channel);
-  unsubscribe = vi.fn();
-  disconnect = vi.fn();
-  key: string;
-  options: unknown;
+  class FakePusher {
+    handlers: Record<string, Handler> = {};
+    channel = {
+      bind: vi.fn((event: string, fn: Handler) => {
+        this.handlers[event] = fn;
+      }),
+      unbind_all: vi.fn(),
+    };
+    subscribe = vi.fn(() => this.channel);
+    unsubscribe = vi.fn();
+    disconnect = vi.fn();
+    key: string;
+    options: unknown;
 
-  constructor(key: string, options: unknown) {
-    this.key = key;
-    this.options = options;
-    clients.push(this);
+    constructor(key: string, options: unknown) {
+      this.key = key;
+      this.options = options;
+      clients.push(this);
+    }
   }
-}
+
+  return { clients, FakePusher };
+});
+type FakePusher = InstanceType<typeof FakePusher>;
 
 vi.mock('pusher-js', () => ({ default: FakePusher }));
 
