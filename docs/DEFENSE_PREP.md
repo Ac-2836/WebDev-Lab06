@@ -12,7 +12,7 @@ are for study, not for reading aloud.
 | Modern components | React 19 + Vite 8, native `<dialog>`, `useId` labels, CSS Modules with `@container` (`src/components/Feed.module.css`) |
 | Backend security | Firebase ID-token guard (`server/middleware/verify-firebase-token.ts`), presigned PUT with signed type and size, multer limits + magic bytes |
 | CI/CD | Vitest (unit, API, MCP, agent), Playwright e2e (`tests/e2e/feed.spec.ts`), `.github/workflows/ci.yml` |
-| AI verification discipline | Contract -> red -> green per task; `docs/AI_FAILURE_AUDIT.md` (4 caught AI defects) |
+| AI verification discipline | Contract -> red -> green per task; `docs/AI_FAILURE_AUDIT.md` (5 caught AI defects) |
 | MCP tooling + accessibility | `mcp-audit-server/` (MCP v2, stdio), `agent/` (bounded `ToolLoopAgent`), WCAG checks in Playwright |
 
 ## Phase 1: architectural scoping (60 s, from memory)
