@@ -156,3 +156,40 @@
 - **Verification Evidence:** Before: `tsc --noEmit` 1 error (TS2345). After
   (commit `a3c8b27`): `tsc --noEmit` 0 errors, ESLint clean,
   `Test Files 11 passed (11)`, `Tests 89 passed (89)`.
+
+## AI Failure 05: upload form overflows at 375 px with Linux fonts
+
+- **AI Prompt:** Task 1.8: social evidence feed shell with stories, upload
+  form shell and post stream; CSS Modules, `@container`, 44 px targets,
+  zero horizontal scroll at 375 px.
+- **AI Generated Code:** `src/components/Feed.module.css` (commit
+  `990ced1`, carried into the Sprint 2 form) laid out the form and each
+  field as grids with the implicit `auto` column:
+
+  ```css
+  .uploadForm { display: grid; gap: 0.75rem; }
+  .field { display: grid; gap: 0.25rem; }
+  ```
+
+  An `auto` grid column never shrinks below the min-content width of its
+  items. A native file input's min-content width comes from its button and
+  "No file chosen" text, so it depends on the installed font. With Windows
+  fonts it fit in 375 px; with the wider Linux default it did not. The AI
+  checked the layout on one machine only and treated "0 px overflow" as a
+  property of the CSS rather than of the CSS plus the font.
+- **Risk:** Horizontal scrolling on phones whose system font is wide
+  (WCAG 1.4.10 Reflow fails); the bug is invisible on the developer's
+  machine, so manual checks keep passing.
+- **Detection Method / DevTools Proof:** The Playwright suite (Task 3.8)
+  passed locally but failed in GitHub Actions run 48757401250 (Ubuntu):
+  `has no horizontal scroll at 375 px` -> `Expected: 0, Received: 23`.
+  Reproduced locally by forcing a wide font: with Verdana the overflow was
+  37 px and the overflowing elements were `.field`, its `label`, the file
+  `input` and the `textarea`, all 364 px wide (right edge 397 px).
+- **Engineering Refactor / Manual Fix:** `grid-template-columns:
+  minmax(0, 1fr)` on `.uploadForm` and `.field`, so the column may shrink
+  to the panel and the input follows (commit `1e9c210`).
+- **Verification Evidence:** After the fix, at 375 px: overflow 0 px with
+  the default font, Verdana and Courier New (file input 294 x 44 px in all
+  three); local Playwright `6 passed`; GitHub Actions run 48757915134 green,
+  Playwright `6 passed`, Vitest `89 passed`.
