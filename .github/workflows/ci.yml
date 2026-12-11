@@ -37,6 +37,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The lockfile is written by npm 11; npm 10 (bundled with Node 22)
+      # resolves mongodb's optional gcp-metadata peer differently.
+      - run: npm install -g npm@11.5.2
       - run: npm ci
       # Placeholder values only; real secrets never live in the repo.
       - run: cp .env.example .env
