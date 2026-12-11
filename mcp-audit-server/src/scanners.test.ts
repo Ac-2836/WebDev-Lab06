@@ -14,6 +14,7 @@ import { findEnvLeaks, findWcagButtonIssues } from './scanners.ts';
 // Planted values are assembled at run time so this file holds no secret.
 const AWS_KEY = 'AKIA' + 'IOSFODNN7EXAMPLE';
 const PEM = '-----BEGIN ' + 'RSA PRIVATE KEY-----';
+const HEROKU = 'heroku' + 'app.com';
 
 const rules = (findings: { rule: string }[]) => findings.map((f) => f.rule);
 
@@ -47,7 +48,7 @@ describe('findEnvLeaks', () => {
     const findings = findEnvLeaks([
       {
         path: 'src/api.ts',
-        content: "const API = 'https://lab-chat.herokuapp.com/api';",
+        content: `const API = 'https://lab-chat.${HEROKU}/api';`,
       },
     ]);
     expect(rules(findings)).toEqual(['herokuapp-url']);
