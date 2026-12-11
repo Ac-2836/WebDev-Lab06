@@ -1,0 +1,85 @@
+.dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid #94a3b8;
+  border-radius: 0.75rem;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.dialog::backdrop {
+  background: rgb(15 23 42 / 0.6);
+}
+
+.form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+.form h2 {
+  margin: 0;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field input {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+
+.fieldError,
+.formError {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.form button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid #1d4ed8;
+  border-radius: 0.5rem;
+  color: #ffffff;
+  background: #1d4ed8;
+  font: inherit;
+  cursor: pointer;
+}
+
+.form button[type='button'] {
+  color: #1d4ed8;
+  background: transparent;
+}
+
+.form .switch {
+  justify-self: start;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.form button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.form :focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
