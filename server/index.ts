@@ -4,6 +4,7 @@ import { createApp } from './app.ts';
 import { connectMongo } from './db-connect.ts';
 import { createMediaRouter } from './media/routes.ts';
 import { createStorage, storageConfigFromEnv } from './media/storage.ts';
+import { createPostsRouter } from './posts/routes.ts';
 
 const { PORT, CLIENT_ORIGIN, MONGODB_URI } = process.env;
 if (!PORT || !CLIENT_ORIGIN) {
@@ -14,7 +15,8 @@ if (!PORT || !CLIENT_ORIGIN) {
 initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
 
 await connectMongo(MONGODB_URI);
-const storage = createStorage(storageConfigFromEnv());
+const storageConfig = storageConfigFromEnv();
+const storage = createStorage(storageConfig);
 
 // SERVE_CLIENT=true (production): the same service serves the Vite build.
 const staticDir =
@@ -24,7 +26,10 @@ const staticDir =
 
 const app = createApp({
   clientOrigin: CLIENT_ORIGIN,
-  routers: [createMediaRouter({ storage })],
+  routers: [
+    createMediaRouter({ storage }),
+    createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl }),
+  ],
   staticDir,
 });
 const server = app.listen(Number(PORT), () => {
