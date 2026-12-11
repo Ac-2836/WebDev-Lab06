@@ -87,3 +87,40 @@
   End-to-end on the running API with a real Auth Emulator token: no token
   401, forged token 401, `image/gif` 400, 6 MiB 400, valid request 200,
   presigned PUT to RustFS 200, public GET 200 (12 bytes).
+
+## AI Failure 03: avatar test passes a SharedArrayBuffer-capable view to Blob
+
+- **AI Prompt:** Task 2.6: fail test for `POST /api/v2/media/avatar`
+  (multer): 401, 413 over 5 MiB, 400 for a GIF and for an executable
+  renamed `.png`, 201 with a URL for a real PNG / JPEG / WebP.
+- **AI Generated Code:** `server/media/avatar-api.test.ts` (commit
+  `2e10b2a`) typed the upload helper's buffer with the bare generic and
+  passed it straight to `Blob`:
+
+  ```ts
+  function upload(file: { data: Uint8Array; type: string; name: string } | null, ...) {
+    form.append('avatar', new Blob([file.data], { type: file.type }), file.name);
+  ```
+
+  Since TypeScript 5.7, `Uint8Array` without a type argument means
+  `Uint8Array<ArrayBufferLike>`, which includes views over a
+  `SharedArrayBuffer`. The DOM `BlobPart` type only accepts views backed by
+  a plain `ArrayBuffer`, so the call does not type-check. Vitest strips
+  types without checking them, so the suite ran green and hid the error.
+- **Risk:** `npm run typecheck` (`tsc --noEmit`), the first CI quality gate
+  of slide 15 / 32, fails on `main`, so every later pull request would be
+  blocked by a test file, and the "zero type errors" claim of the rubric is
+  false.
+- **Detection Method / DevTools Proof:** Found in Task 2.7 verification:
+  `npx vitest run` gave `Tests 51 passed (51)`, but `tsc --noEmit` reported
+  `server/media/avatar-api.test.ts(67,37): error TS2322: Type
+  'Uint8Array<ArrayBufferLike>' is not assignable to type 'BlobPart' ...
+  Type 'SharedArrayBuffer' is missing the following properties from type
+  'ArrayBuffer'`.
+- **Engineering Refactor / Manual Fix:** Declare the parameter as
+  `Uint8Array<ArrayBuffer>`; the `bytes()` helper already builds
+  `new Uint8Array(size)`, whose inferred type is ArrayBuffer-backed. No
+  assertion changed (commit `4d828a5`).
+- **Verification Evidence:** Before: `tsc --noEmit` 1 error (TS2322). After
+  (commit `6ea1a41`): `tsc --noEmit` 0 errors, ESLint clean,
+  `Test Files 7 passed (7)`, `Tests 51 passed (51)`.
