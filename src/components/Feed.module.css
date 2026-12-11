@@ -1,0 +1,161 @@
+/* The container is <main> (index.css): a container query never applies to
+   the container element itself. */
+.layout {
+  display: grid;
+  gap: 1rem;
+}
+
+@container feed (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    align-items: start;
+  }
+
+  .layout > .stream {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .side {
+    grid-column: 2;
+  }
+}
+
+.side {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.panel,
+.stream {
+  min-width: 0;
+}
+
+.panel {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.panel h2,
+.stream h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.stories {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+
+.story {
+  display: grid;
+  flex: 0 0 11rem;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-2);
+  scroll-snap-align: start;
+}
+
+.storyPlayer {
+  font-weight: 700;
+}
+
+.posts {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.card p {
+  margin: 0;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.cardHeader h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.cardHeader time {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.media {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.badge {
+  justify-self: start;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  color: var(--badge-text);
+  background: var(--badge-bg);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.uploadForm {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.uploadForm p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field textarea,
+.field input {
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+}

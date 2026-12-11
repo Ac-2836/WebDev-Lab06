@@ -1,0 +1,79 @@
+import { useId, useState } from 'react';
+import { Heart, Share2, ShieldCheck } from 'lucide-react';
+import type { Post } from '../types/post.ts';
+import styles from './Feed.module.css';
+
+export interface PostProps {
+  post: Post;
+}
+
+const DATE_FORMAT = new Intl.DateTimeFormat('vi-VN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+async function sharePost(post: Post) {
+  const data = { title: `Bằng chứng của ${post.username}`, url: post.mediaUrl };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else await navigator.clipboard.writeText(post.mediaUrl);
+  } catch {
+    // The user dismissed the share sheet; nothing to recover.
+  }
+}
+
+// Like and Verify keep a stable name and expose state through aria-pressed;
+// the verified state is also shown as a text badge (never colour alone).
+export function EvidencePostCard({ post }: PostProps) {
+  const headingId = useId();
+  const [liked, setLiked] = useState(false);
+  const [verified, setVerified] = useState(false);
+
+  return (
+    <article className={styles.card} aria-labelledby={headingId}>
+      <header className={styles.cardHeader}>
+        <h3 id={headingId}>{post.username}</h3>
+        <time dateTime={post.createdAt}>
+          {DATE_FORMAT.format(new Date(post.createdAt))}
+        </time>
+      </header>
+      <img
+        className={styles.media}
+        src={post.mediaUrl}
+        alt={post.caption}
+        loading='lazy'
+        width={800}
+        height={450}
+      />
+      <p>{post.caption}</p>
+      {verified && <p className={styles.badge}>Đã xác minh</p>}
+      <div className={styles.actions}>
+        <button
+          type='button'
+          aria-pressed={liked}
+          onClick={() => setLiked((v) => !v)}
+        >
+          <Heart aria-hidden='true' size={18} />
+          Thích
+        </button>
+        <button
+          type='button'
+          aria-pressed={verified}
+          onClick={() => setVerified((v) => !v)}
+        >
+          <ShieldCheck aria-hidden='true' size={18} />
+          Xác minh
+        </button>
+        <button
+          type='button'
+          aria-label={`Chia sẻ bài của ${post.username}`}
+          onClick={() => void sharePost(post)}
+        >
+          <Share2 aria-hidden='true' size={18} />
+          Chia sẻ
+        </button>
+      </div>
+    </article>
+  );
+}
