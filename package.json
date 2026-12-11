@@ -15,7 +15,8 @@
     "test": "vitest run",
     "server": "node --experimental-strip-types --env-file-if-exists=.env server/index.ts",
     "start": "node --experimental-strip-types server/index.ts",
-    "storage:setup": "node --experimental-strip-types --env-file-if-exists=.env server/media/storage-setup.ts"
+    "storage:setup": "node --experimental-strip-types --env-file-if-exists=.env server/media/storage-setup.ts",
+    "mcp:audit": "node --experimental-strip-types --no-warnings mcp-audit-server/src/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
