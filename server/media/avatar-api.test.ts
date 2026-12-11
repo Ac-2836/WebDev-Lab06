@@ -59,7 +59,7 @@ beforeEach(() => {
 });
 
 function upload(
-  file: { data: Uint8Array; type: string; name: string } | null,
+  file: { data: Uint8Array<ArrayBuffer>; type: string; name: string } | null,
   token?: string
 ) {
   const form = new FormData();
