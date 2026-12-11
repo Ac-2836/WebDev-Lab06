@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vite/
+.env
+evidence/
+firebase-debug.log
+test-results/
+playwright-report/
+*.pdf
+!Lab 6 Web.pdf
