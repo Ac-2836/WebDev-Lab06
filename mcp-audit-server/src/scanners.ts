@@ -109,7 +109,7 @@ interface JsxTag {
 }
 
 /** Opening JSX tags, reading past `>` inside `{...}` and quotes. */
-function* openingTags(source: string): Generator<JsxTag> {
+export function* openingTags(source: string): Generator<JsxTag> {
   const tagStart = /<([A-Za-z][\w.]*)/g;
   for (let m = tagStart.exec(source); m; m = tagStart.exec(source)) {
     let depth = 0;
@@ -146,7 +146,7 @@ function* openingTags(source: string): Generator<JsxTag> {
 const lineAt = (source: string, index: number) =>
   source.slice(0, index).split('\n').length;
 
-const hasAttr = (attrs: string, name: string) =>
+export const hasAttr = (attrs: string, name: string) =>
   new RegExp(`(?:^|\\s)${name}\\s*=`).test(attrs);
 
 export function findWcagButtonIssues(source: string, file = '<source>'): Finding[] {
