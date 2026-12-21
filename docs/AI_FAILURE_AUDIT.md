@@ -274,3 +274,33 @@
 - **Verification Evidence:** The same probe recorded 0 overlapping states
   in 5 of 5 runs after the fix; `npm test` 134 passed in 4 of 4 full runs;
   Playwright 13 passed.
+
+## AI Failure 08 (HW 2): WCAG audit misses YAML single-quoted snapshot lines
+
+- **AI Prompt:** H2.1: a pure `findAriaViolations(yaml)` over Playwright's
+  `locator('body').ariaSnapshot()` for unnamed controls, unlabelled
+  fields and heading structure.
+- **AI Generated Code:** `mcp-audit-server/src/aria-violations.ts` (commit
+  `580534b`) matched every line with
+  `/^\s*- ([a-z]+)(?: "((?:[^"\\]|\\.)*)")?.../`. The AI assumed every node
+  line starts with `- role`, and its fixtures were written by hand in that
+  shape. Playwright writes the snapshot as YAML, and YAML single-quotes a
+  line whose text holds `": "`:
+  `- 'heading "Man Dan FC: chuỗi thua và cuộc đua trụ hạng" [level=1]'`.
+  Such a line never matched, so the node was silently skipped.
+- **Risk:** Wrong results both ways: a real h1 is missed (false
+  `missing-h1`), and an unnamed button or unlabelled field on a quoted line
+  is never reported, so the "zero violations" gate in `AGENTS.md` could
+  pass a page that fails it.
+- **Detection Method / DevTools Proof:** In the HW 3 pre-PR gate,
+  `audit_wcag_route` reported `missing-h1` (line 0) for
+  `http://localhost:5175/?view=tracker`, while the aria snapshot of the
+  same page showed `'heading "Man Dan FC: chuỗi thua ..." [level=1]'` as
+  the first child of `main`: the h1 exists and only its line is quoted.
+  The red test (commit `02c4987`) reproduced it: `missing-h1` instead of the
+  planted `unnamed-control` on a quoted line.
+- **Engineering Refactor / Manual Fix:** Unquote a single-quoted line
+  (`''` stands for `'`) before matching the node (commit `5eb38ff`).
+- **Verification Evidence:** Audit server tests 37 passed; on the preview
+  `audit_wcag_route` reports 0 violations for `/` and `/?view=tracker`;
+  `scan_env_secrets` on `.` reports 115 files, 0 findings.
