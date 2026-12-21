@@ -9,6 +9,8 @@ export const PostSchema = z.object({
   caption: z.string(),
   mediaUrl: z.string().url(),
   createdAt: z.string().datetime(),
+  // Absent on seed posts; links a saved post to its pending card (A1).
+  clientRequestId: z.string().optional(),
 });
 
 export type Post = z.infer<typeof PostSchema>;

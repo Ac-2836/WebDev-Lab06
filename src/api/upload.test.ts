@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  NetworkError,
   createPost,
   putWithProgress,
   requestSignature,
@@ -12,8 +13,14 @@ import {
 //     token; throws on any non-ok status or a malformed body.
 //   putWithProgress(url, file, onProgress, signal) PUTs the File with XHR,
 //     reports progress 0..1, resolves on 2xx, rejects otherwise / on abort.
-//   createPost({ caption, mediaUrl }, token) POSTs only those two fields;
+//   createPost({ caption, mediaUrl, clientRequestId }, token) POSTs only
+//     those three fields (clientRequestId: A1 idempotency key);
 //     throws on non-ok; returns the parsed Post.
+//   A1 deadlines (slide 36, no ghost cards): requestSignature and createPost
+//     take an optional signal and give up after 15 s; putWithProgress sets
+//     xhr.timeout = 120 s. A failed connection or a deadline rejects with
+//     NetworkError (offline-queue material); an HTTP error or the caller's
+//     own abort does not.
 const MiB = 1024 * 1024;
 const fileOf = (type: string, size: number, name = 'evidence') =>
   new File([new Uint8Array(size)], name, { type });
@@ -34,6 +41,8 @@ class FakeXhr {
   headers: Record<string, string> = {};
   body: unknown;
   status = 0;
+  timeout = 0;
+  ontimeout: (() => void) | null = null;
   upload: { onprogress: ((e: ProgressEvent) => void) | null } = {
     onprogress: null,
   };
@@ -188,10 +197,10 @@ describe('createPost', () => {
     __v: 0,
   };
 
-  it('posts only caption and media URL with the bearer token', async () => {
+  it('posts only caption, media URL and request id with the bearer token', async () => {
     fetchMock.mockResolvedValue(json(post, 201));
     const created = await createPost(
-      { caption: 'Handcam', mediaUrl: post.mediaUrl },
+      { caption: 'Handcam', mediaUrl: post.mediaUrl, clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10' },
       'tok'
     );
     expect(created._id).toBe(post._id);
@@ -201,13 +210,96 @@ describe('createPost', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       caption: 'Handcam',
       mediaUrl: post.mediaUrl,
+      clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10',
     });
   });
 
   it('throws with the server message on 400', async () => {
     fetchMock.mockResolvedValue(json({ error: 'Invalid request' }, 400));
     await expect(
-      createPost({ caption: '', mediaUrl: post.mediaUrl }, 'tok')
+      createPost({ caption: '', mediaUrl: post.mediaUrl, clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10' }, 'tok')
     ).rejects.toThrow(/Invalid request/);
+  });
+});
+
+describe('A1 deadlines and network errors', () => {
+  const RID = '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10';
+  const calls = {
+    requestSignature: (signal?: AbortSignal) =>
+      requestSignature(fileOf('image/png', 10), 'tok', signal),
+    createPost: (signal?: AbortSignal) =>
+      createPost(
+        { caption: 'c', mediaUrl: 'http://cdn.test/b/x.png', clientRequestId: RID },
+        'tok',
+        signal
+      ),
+  };
+  // A fetch that never answers but honours its abort signal.
+  const hang: typeof fetch = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(Object.entries(calls))('%s gives up after 15 s with a NetworkError', async (_name, call) => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(hang);
+    let settled: unknown = 'pending';
+    const result = call().catch((err: unknown) => {
+      settled = err;
+    });
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(settled).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(settled).toBeInstanceOf(NetworkError);
+  });
+
+  it.each(Object.entries(calls))('%s turns a failed connection into a NetworkError', async (_name, call) => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(call()).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it.each(Object.entries(calls))('%s keeps an HTTP error an ordinary error', async (_name, call) => {
+    fetchMock.mockResolvedValue(json({ error: 'Internal server error' }, 500));
+    const err = await call().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(NetworkError);
+  });
+
+  it.each(Object.entries(calls))('%s rejects with AbortError when the caller aborts', async (_name, call) => {
+    fetchMock.mockImplementation(hang);
+    const controller = new AbortController();
+    const result = call(controller.signal);
+    controller.abort();
+    const err = await result.catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'AbortError' });
+    expect(err).not.toBeInstanceOf(NetworkError);
+  });
+
+  it('gives the PUT a 120 s timeout and maps it to a NetworkError', async () => {
+    const done = putWithProgress('u', fileOf('image/png', 1), () => {});
+    const xhr = lastXhr();
+    expect(xhr.timeout).toBe(120_000);
+    xhr.ontimeout?.();
+    await expect(done).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it('maps a PUT network error to a NetworkError', async () => {
+    const done = putWithProgress('u', fileOf('image/png', 1), () => {});
+    lastXhr().onerror?.();
+    await expect(done).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it('keeps a storage rejection an ordinary error', async () => {
+    const done = putWithProgress('u', fileOf('image/png', 1), () => {});
+    const xhr = lastXhr();
+    xhr.status = 403;
+    xhr.onload?.();
+    const err = await done.catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(NetworkError);
   });
 });

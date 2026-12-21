@@ -27,6 +27,10 @@ import { createPostsRouter } from './routes.ts';
 //            are no image or do not match the stored content type; the
 //            object is deleted
 //        nothing is written in any of these cases.
+//   A1 (slide 36): body.clientRequestId is required (UUID); 400 otherwise.
+//        The same author repeating an id gets 200 with the post already
+//        saved (no media read, nothing written), also when the repeats race;
+//        the id is scoped per author.
 const CDN = 'http://cdn.test/lab6-evidence';
 
 const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d];
@@ -52,8 +56,9 @@ const media = {
 };
 
 const verifyToken = async (token: string) => {
-  if (token !== 'good-token') throw new Error('invalid');
-  return { uid: 'u1', name: 'Khai Hung', email: 'kh@s3t.test' };
+  if (token === 'good-token') return { uid: 'u1', name: 'Khai Hung', email: 'kh@s3t.test' };
+  if (token === 'other-token') return { uid: 'u2', name: 'Fan S3T', email: 'fan@s3t.test' };
+  throw new Error('invalid');
 };
 
 let server: Server;
@@ -98,6 +103,7 @@ const create = (body: unknown, token?: string) =>
 const VALID = {
   caption: 'Handcam POV vòng 14',
   mediaUrl: `${CDN}/evidence/u1/1-a.webp`,
+  clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10',
 };
 
 describe('posts api', () => {
@@ -115,7 +121,9 @@ describe('posts api', () => {
       'a media URL that only shares the CDN prefix',
       { ...VALID, mediaUrl: `${CDN}-evil/a.png` },
     ],
-    ['a missing media URL', { caption: 'no media' }],
+    ['a missing media URL', { caption: 'no media', clientRequestId: VALID.clientRequestId }],
+    ['a missing client request id', { caption: VALID.caption, mediaUrl: VALID.mediaUrl }],
+    ['a client request id that is no UUID', { ...VALID, clientRequestId: 'retry-1' }],
   ])('answers 400 for %s and writes nothing', async (_label, body) => {
     expect((await create(body, 'good-token')).status).toBe(400);
     expect(await Post.countDocuments()).toBe(0);
@@ -138,8 +146,44 @@ describe('posts api', () => {
       username: 'Khai Hung',
       caption: 'Handcam POV vòng 14',
       mediaUrl: VALID.mediaUrl,
+      clientRequestId: VALID.clientRequestId,
     });
     expect(await Post.countDocuments()).toBe(1);
+  });
+
+  it('answers a repeated request with the saved post and writes nothing', async () => {
+    const first = await create(VALID, 'good-token');
+    expect(first.status).toBe(201);
+    const saved = await first.json();
+    const again = await create({ ...VALID, caption: 'retried' }, 'good-token');
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(saved);
+    expect(reads).toHaveLength(1);
+    expect(await Post.countDocuments()).toBe(1);
+  });
+
+  it('saves one post when the same request races five times', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => create(VALID, 'good-token'))
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 201]);
+    const ids = new Set(
+      await Promise.all(responses.map(async (r) => ((await r.json()) as { _id: string })._id))
+    );
+    expect(ids.size).toBe(1);
+    expect(await Post.countDocuments()).toBe(1);
+  });
+
+  it('scopes the request id to its author', async () => {
+    bucket.set('evidence/u2/1-b.webp', { contentType: 'image/webp', bytes: WEBP_HEAD });
+    expect((await create(VALID, 'good-token')).status).toBe(201);
+    const other = await create(
+      { ...VALID, mediaUrl: `${CDN}/evidence/u2/1-b.webp` },
+      'other-token'
+    );
+    expect(other.status).toBe(201);
+    expect(await other.json()).toMatchObject({ authorUid: 'u2' });
+    expect(await Post.countDocuments()).toBe(2);
   });
 
   it('reads only the first 12 bytes of the uploaded object', async () => {

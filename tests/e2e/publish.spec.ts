@@ -1,14 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { CORS, USER, stubAuthEmulator } from './stubs.ts';
 
 // Publish flow against the production build. The API, object storage and
 // the Firebase Auth Emulator endpoints are all stubbed, so CI needs none of
 // them; soketi still provides the one real-time socket.
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-};
-
 const EXISTING = {
   _id: '665f00000000000000000003',
   authorUid: 'seed-moderator',
@@ -19,7 +14,6 @@ const EXISTING = {
 };
 
 const CAPTION = 'Khung hình mới từ trận tái đấu (hư cấu).';
-const USER = { uid: 'e2e-uploader', email: 'uploader@example.test', name: 'Uploader S3T' };
 
 const PUBLISHED = {
   _id: '665f00000000000000000009',
@@ -29,65 +23,6 @@ const PUBLISHED = {
   mediaUrl: 'http://localhost:5175/seed/evidence-1.svg',
   createdAt: '2026-12-21T09:00:00.000Z',
 };
-
-// The emulator issues unsigned tokens; the SDK only decodes the payload.
-function unsignedIdToken() {
-  const now = Math.floor(Date.now() / 1000);
-  const part = (value: object) =>
-    Buffer.from(JSON.stringify(value)).toString('base64url');
-  return `${part({ alg: 'none', typ: 'JWT' })}.${part({
-    iss: 'https://securetoken.google.com/demo-lab6',
-    aud: 'demo-lab6',
-    sub: USER.uid,
-    user_id: USER.uid,
-    email: USER.email,
-    name: USER.name,
-    iat: now,
-    exp: now + 3600,
-    auth_time: now,
-    firebase: { sign_in_provider: 'password' },
-  })}.`;
-}
-
-async function stubAuthEmulator(page: Page) {
-  await page.route('http://127.0.0.1:9199/**', (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('accounts:signInWithPassword')) {
-      return route.fulfill({
-        headers: CORS,
-        json: {
-          kind: 'identitytoolkit#VerifyPasswordResponse',
-          localId: USER.uid,
-          email: USER.email,
-          displayName: USER.name,
-          idToken: unsignedIdToken(),
-          refreshToken: 'e2e-refresh',
-          expiresIn: '3600',
-          registered: true,
-        },
-      });
-    }
-    if (pathname.endsWith('accounts:lookup')) {
-      return route.fulfill({
-        headers: CORS,
-        json: {
-          users: [
-            {
-              localId: USER.uid,
-              email: USER.email,
-              displayName: USER.name,
-              emailVerified: false,
-              providerUserInfo: [],
-              createdAt: '1766300000000',
-              lastLoginAt: '1766300000000',
-            },
-          ],
-        },
-      });
-    }
-    return route.fulfill({ status: 404, headers: CORS, json: {} });
-  });
-}
 
 async function stubStorage(page: Page) {
   await page.route('**/api/v2/media/sign', (route) =>

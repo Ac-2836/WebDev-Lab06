@@ -627,3 +627,39 @@ rubric). Submitted together with the homework.
   least 4.5:1), a visible `:focus-visible` ring on every control,
   44 x 44 px targets, and no keyboard trap (Tab reaches every control, the
   dialog closes with Escape and returns focus).
+
+### A1: Optimistic UI, idempotency and offline queue (slide 36)
+
+- **Idempotent create.** Every publish carries a `clientRequestId`
+  (`crypto.randomUUID()`, made when the user submits, the same id as the
+  pending card). `POST /api/v2/posts` requires it (UUID). The `Post` model
+  stores it with a unique index on `{ authorUid, clientRequestId }`
+  (partial: seed posts have none). A repeat of the same request answers
+  200 with the post already saved, writes nothing and reads no media; a
+  race that hits the unique index (`E11000`) answers the same way. The id
+  is scoped per author, so another user's id never returns someone
+  else's post.
+- **No duplicate cards.** The saved post and its Pusher delta carry the
+  `clientRequestId`; a pending or queued card whose id is already in the
+  feed is hidden during render. This hides the local card as soon as the
+  real one arrives, whichever of the 201 and the delta comes first (the
+  slide's other option, dropping the delta, would keep the local card
+  until the 201).
+- **No ghost cards.** Every request of a publish has a deadline: sign and
+  create 15 s (a timer-driven `AbortController` joined to the form's abort with `AbortSignal.any`), the
+  PUT 120 s (XHR `timeout`, the signature's lifetime). A network failure
+  or a timeout becomes a `NetworkError`; any other failure (4xx, 5xx,
+  schema) stays an ordinary error shown in the alert.
+- **Offline queue.** A publish that fails with a `NetworkError` is stored
+  in IndexedDB (`lab6-offline`, store `uploads`: id, caption, the file as
+  a Blob, username, time) and shown as a card with a visible
+  "Chờ đồng bộ" (Pending Sync) badge, also after a reload. The queue is
+  flushed in order on the window `online` event and when the signed-in
+  page opens while online, with the same `clientRequestId`, so a request
+  that reached the server before the connection dropped is not saved
+  twice. A `NetworkError` during the flush stops it (still offline); any
+  other error removes that item and shows its message. Uploads are
+  per-device; the queue is not synced across devices.
+- Double submit: the button is disabled while a publish runs, and the
+  server idempotency covers what the client cannot (a retry after a lost
+  response).

@@ -338,3 +338,53 @@ used.
   (seeded by an earlier run; the seed is idempotent), so on port 3012 the
   CSP blocks those three seed images. On Render the first seed uses the
   service's own origin, which `'self'` allows.
+
+## Bonus A1: optimistic UI, idempotency and offline queue
+
+Branch `a1/optimistic-idempotency`, rules in `docs/project-rules.md`
+section 11. Real stack: production build on the Vite preview (5175), API
+(3002), MongoDB replica set, soketi, RustFS and the Auth Emulator; one
+browser context with two tabs signed in as the same user.
+
+### Real stack
+
+| Check | Result |
+|---|---|
+| Publish online, two tabs | the post shows once in each tab, the pending card is gone; one POST, 201 |
+| DevTools offline (`context.setOffline(true)`), publish | a "Chờ đồng bộ" card and the status line, no alert; 1 item in IndexedDB `lab6-offline/uploads` |
+| Back online | both tabs got the `online` event and flushed the same IndexedDB queue: tab A 201, tab B 200 (idempotent repeat); the post once in each tab, IndexedDB empty, one document |
+| Lost 201: the same request sent twice to the API | 201, then 200 with the same `_id` |
+| Five copies of one request at once | statuses 200 x4 and 201, one distinct `_id`, one document |
+
+The two-tab flush was not planned as a test: it shows the server
+idempotency doing its job, since each tab flushes on its own and only the
+`clientRequestId` keeps the post single. Probe posts were deleted.
+
+### Tests
+
+- Vitest 181 passed; Playwright 15 passed, including
+  `tests/e2e/offline-queue.spec.ts` (IndexedDB queue across a reload,
+  flushed once by the browser's own `online` event; a double submit sends
+  one request).
+- Red checks for the e2e were kept short (one per spec): a build with an
+  in-memory queue fails the reload test; a build with every submit guard
+  removed fails the double submit test.
+
+### Defects found and fixed while building A1 (not merged code)
+
+- A flush replaced the queue state with an older `list()` snapshot and
+  wiped an item queued meanwhile; state is now merged by id.
+- An `online` event during a running flush was dropped; the flush now
+  runs once more (red test `dde1c48`, fix `2419993`).
+- The first double submit e2e used a coordinate double click, which missed
+  the button once the progress bar pushed it down, so it passed with every
+  guard removed. The strict version (two clicks on the element in one
+  task) was red on the code: React re-renders a microtask after the click,
+  so the disabled button came too late. A ref now blocks the second submit
+  (`7d3f4fc`).
+
+### Known limits
+
+- The queue is per browser profile, not synced across devices.
+- Where IndexedDB is missing the queue lives in memory and is lost on
+  reload (the card still shows until then).

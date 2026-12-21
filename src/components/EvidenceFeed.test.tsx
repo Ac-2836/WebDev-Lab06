@@ -8,6 +8,8 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NetworkError } from '../api/upload.ts';
+import { createMemoryQueue, type QueuedUpload } from '../offline/upload-queue.ts';
 import type { Post } from '../types/post.ts';
 import { EvidenceFeed } from './EvidenceFeed.tsx';
 
@@ -192,6 +194,48 @@ describe('EvidenceFeed optimistic publishing', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  // A1: the delta carries the pending card's clientRequestId, so the real
+  // card replaces the local one at once, before the 201 arrives.
+  it('hides the pending card as soon as its own delta arrives', async () => {
+    const post = deferred<Post>();
+    api.createPost.mockReturnValue(post.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn />);
+
+    submitEvidence();
+    await waitFor(() => expect(api.createPost).toHaveBeenCalled());
+    const { clientRequestId } = api.createPost.mock.calls[0]?.[0] as {
+      clientRequestId: string;
+    };
+    const saved = { ...published, clientRequestId };
+    act(() => pusher.handlers.inserted?.(saved));
+
+    expect(pendingCards()).toHaveLength(0);
+    expect(publishedCaptions()).toHaveLength(1);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+
+    await act(async () => post.resolve(saved));
+    expect(publishedCaptions()).toHaveLength(1);
+  });
+
+  it('keeps the pending card for a delta from another request', async () => {
+    const post = deferred<Post>();
+    api.createPost.mockReturnValue(post.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn />);
+
+    submitEvidence();
+    await waitFor(() => expect(api.createPost).toHaveBeenCalled());
+    act(() =>
+      pusher.handlers.inserted?.({
+        ...published,
+        _id: '665f00000000000000000009',
+        clientRequestId: '11111111-2222-4333-8444-555555555555',
+      })
+    );
+    expect(pendingCards()).toHaveLength(1);
+
+    await act(async () => post.resolve(published));
+  });
+
   it('removes the pending card and alerts when the post is rejected', async () => {
     const post = deferred<Post>();
     api.createPost.mockReturnValue(post.promise);
@@ -218,5 +262,183 @@ describe('EvidenceFeed optimistic publishing', () => {
     );
     expect(pendingCards()).toHaveLength(0);
     expect(api.createPost).not.toHaveBeenCalled();
+  });
+});
+
+// A1 offline queue (slide 36): EvidenceFeed takes a `queue` (in memory
+// here, IndexedDB in the browser). A publish that fails with a NetworkError
+// is queued and shown with a "Chờ đồng bộ" badge, not as an error; the
+// window `online` event, or opening the page signed in, flushes it with the
+// same clientRequestId. A NetworkError while flushing keeps the card;
+// another error drops it and shows the message in an alert.
+describe('EvidenceFeed offline queue', () => {
+  const queuedCards = () =>
+    screen.queryAllByRole('article').filter((el) => within(el).queryByText('Chờ đồng bộ'));
+  const alerts = () => screen.queryAllByRole('alert').map((el) => el.textContent ?? '');
+
+  const queued: QueuedUpload = {
+    clientRequestId: '00000000-0000-4000-8000-000000000007',
+    caption: CAPTION,
+    file: new File([new Uint8Array([137, 80, 78, 71])], 'frame.png', { type: 'image/png' }),
+    username: 'Uploader S3T',
+    queuedAt: 1_000,
+  };
+
+  beforeEach(() => {
+    pusher.handlers = {};
+    vi.stubGlobal('FormData', FormDataWithTestFiles);
+    URL.createObjectURL = vi.fn(() => 'blob:preview-1');
+    URL.revokeObjectURL = vi.fn();
+    api.putWithProgress.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('queues a publish that loses the network and badges its card', async () => {
+    const queue = createMemoryQueue();
+    api.requestSignature.mockRejectedValue(new NetworkError('Mất kết nối mạng.'));
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+
+    submitEvidence();
+
+    await waitFor(() => expect(queuedCards()).toHaveLength(1));
+    expect(pendingCards()).toHaveLength(0);
+    expect(alerts().join('')).toBe('');
+    expect(screen.getByText(/sẽ tự gửi khi có mạng/)).toBeTruthy();
+    const [saved] = await queue.list();
+    expect(saved).toMatchObject({ caption: CAPTION, username: 'Uploader S3T' });
+    expect(saved?.file.name).toBe('frame.png');
+  });
+
+  it('publishes the queue with the same id when the browser is back online', async () => {
+    const queue = createMemoryQueue();
+    api.requestSignature.mockRejectedValueOnce(new NetworkError('Mất kết nối mạng.'));
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+    submitEvidence();
+    await waitFor(() => expect(queuedCards()).toHaveLength(1));
+    const [saved] = await queue.list();
+
+    api.requestSignature.mockResolvedValue({
+      uploadUrl: 'http://localhost:9000/signed',
+      publicUrl: published.mediaUrl,
+      expiresIn: 120,
+    });
+    api.createPost.mockImplementation(async ({ clientRequestId }: { clientRequestId: string }) => ({
+      ...published,
+      clientRequestId,
+    }));
+    await act(async () => window.dispatchEvent(new Event('online')));
+
+    await waitFor(() => expect(queuedCards()).toHaveLength(0));
+    expect(api.createPost).toHaveBeenCalledTimes(1);
+    expect(api.createPost.mock.calls[0]?.[0]).toMatchObject({
+      clientRequestId: saved?.clientRequestId,
+      caption: CAPTION,
+    });
+    expect(publishedCaptions()).toHaveLength(1);
+    expect(await queue.list()).toEqual([]);
+  });
+
+  it('flushes what an earlier visit queued when the page opens signed in', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    api.requestSignature.mockResolvedValue({
+      uploadUrl: 'http://localhost:9000/signed',
+      publicUrl: published.mediaUrl,
+      expiresIn: 120,
+    });
+    api.createPost.mockResolvedValue({ ...published, clientRequestId: queued.clientRequestId });
+
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+
+    await waitFor(() => expect(publishedCaptions()).toHaveLength(1));
+    expect(queuedCards()).toHaveLength(0);
+    expect(await queue.list()).toEqual([]);
+  });
+
+  it('shows the queued card but does not flush while signed out', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+
+    render(<EvidenceFeed initialPosts={[existing]} signedIn={false} queue={queue} />);
+
+    await waitFor(() => expect(queuedCards()).toHaveLength(1));
+    expect(api.requestSignature).not.toHaveBeenCalled();
+  });
+
+  it('keeps the card when the flush is still offline', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    api.requestSignature.mockRejectedValue(new NetworkError('Mất kết nối mạng.'));
+
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+
+    await waitFor(() => expect(api.requestSignature).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(queuedCards()).toHaveLength(1);
+    expect(await queue.list()).toHaveLength(1);
+    expect(alerts().join('')).toBe('');
+  });
+
+  it('drops an item the server refuses and shows why', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    api.requestSignature.mockResolvedValue({
+      uploadUrl: 'http://localhost:9000/signed',
+      publicUrl: published.mediaUrl,
+      expiresIn: 120,
+    });
+    api.createPost.mockRejectedValue(new Error('Uploaded file is not a JPEG, PNG or WebP image'));
+
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+
+    // Wait for the outcome itself: "no queued card" is also true before the
+    // stored item has been read, so it cannot be the signal.
+    await waitFor(() =>
+      expect(alerts().join(' ')).toContain('Uploaded file is not a JPEG, PNG or WebP image')
+    );
+    expect(queuedCards()).toHaveLength(0);
+    expect(await queue.list()).toEqual([]);
+  });
+
+  // An `online` event that lands while an earlier flush is still running
+  // must not be dropped: it runs another flush after the current one.
+  it('flushes again for an online event that arrives mid-flush', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    const firstSign = deferred<never>();
+    api.requestSignature.mockReturnValueOnce(firstSign.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+    await waitFor(() => expect(api.requestSignature).toHaveBeenCalledTimes(1));
+
+    api.requestSignature.mockResolvedValue({
+      uploadUrl: 'http://localhost:9000/signed',
+      publicUrl: published.mediaUrl,
+      expiresIn: 120,
+    });
+    api.createPost.mockResolvedValue({ ...published, clientRequestId: queued.clientRequestId });
+    await act(async () => window.dispatchEvent(new Event('online')));
+    await act(async () => firstSign.reject(new NetworkError('Mất kết nối mạng.')));
+
+    await waitFor(() => expect(publishedCaptions()).toHaveLength(1));
+    expect(api.requestSignature).toHaveBeenCalledTimes(2);
+    expect(queuedCards()).toHaveLength(0);
+    expect(await queue.list()).toEqual([]);
+  });
+
+  it('hides a queued card once its post reaches the feed', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn={false} queue={queue} />);
+    await waitFor(() => expect(queuedCards()).toHaveLength(1));
+
+    act(() => pusher.handlers.inserted?.({ ...published, clientRequestId: queued.clientRequestId }));
+
+    expect(queuedCards()).toHaveLength(0);
+    expect(publishedCaptions()).toHaveLength(1);
   });
 });
