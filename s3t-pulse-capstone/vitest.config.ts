@@ -14,6 +14,8 @@ export default defineConfig({
           name: 'web',
           root: 'apps/web',
           environment: 'jsdom',
+          // Testing Library unmounts after each test only with global afterEach.
+          globals: true,
           include: ['src/**/*.test.{ts,tsx}'],
         },
       },
