@@ -145,3 +145,76 @@ Five, logged in `docs/AI_FAILURE_AUDIT.md`: vi.mock hoisting (01), a
 `beforeEach` returning the spy as teardown (02), two test type errors
 hidden by Vitest (03, 04), and an upload form that overflowed at 375 px
 only with Linux fonts, caught by the Playwright suite in CI (05).
+
+## HW 1: media social platform (optimistic publishing)
+
+Branch `hw1/media-social-platform`, commits `a0a1411` (red test),
+`008c6e1` (optimistic publishing), `94f27e7` (e2e publish flow).
+
+### Quality gates
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | 0 errors |
+| `npm run lint` | 0 errors |
+| `npm test` | 12 files, 94 tests passed (MongoDB replica set up) |
+| `npm run build` | built; only the existing chunk-size notice |
+| `npx playwright test` | 8 passed (6 feed + 2 publish) |
+| Audit scanners over `src` | `findEnvLeaks` 0, `findWcagButtonIssues` 0 |
+
+Red proof for H1.1: the module did not exist (Vite resolve error), then
+4 of 5 tests failed at assertions against a throwaway stub with the
+In-class behaviour (`tsc --noEmit` clean on the stub). The sign-failure
+case already passed on the stub and stays as a guard. The e2e spec was
+also run against a build with the pending card disabled: both tests
+failed, then passed again on the real build.
+
+### Real services, production build
+
+Preview build on 5175, API 3002, MongoDB `rs0`, soketi 6002, RustFS 9000,
+Auth Emulator 9199. A test user was created through the emulator; tab A
+(375 px) signed in and published, tab B (1350 px, signed out) only
+watched. The POST was delayed 1.5 s with `route.continue()` so the
+pending card could be measured; the request itself went to the real API.
+
+| Check | Result |
+|---|---|
+| Requests (tab A) | `POST /media/sign` 200, `PUT` to RustFS 200, `POST /posts` 201, image `GET` 200 |
+| Pending card | shown 49 ms after submit; "Đang đăng..."; image from a `blob:` URL; 0 buttons; `aria-busy="true"` |
+| After 201 | pending card gone; 1 copy in tab A, 1 copy in tab B (Pusher); tab B articles 3 -> 4; image loaded from RustFS; "Đã đăng bằng chứng." |
+| Duplicates after 2 s more | still 1 copy in each tab |
+| API stopped, publish again | alert "Failed to fetch"; 0 pending cards; no second post |
+| WebSockets per page load | 1 (tab A), 1 (tab B) |
+| Console errors / warnings | 0 / 0 in both tabs, except the one expected `ERR_CONNECTION_REFUSED` while the API was down |
+| Horizontal overflow | 0 px at 375 (with the pending card and after publish), 0 px at 1350 |
+| Controls under 44 px (excluding the native file input) | none |
+| axe-core 4.14.1 (WCAG 2.0/2.1/2.2 A+AA, best-practice) | 375 px signed in: 0 violations, 38 passes, 0 incomplete; 1350 px: 0 / 38 / 0 |
+| 401 | sign and create post, each without a token and with a forged token: 401 |
+| `dist/` | no S3 secret, Pusher secret or MongoDB URI (`grep -F` on the `.env` values), no `AKIA` key |
+
+### Lighthouse 12.8.2 (navigation, fresh profile per run, Chrome 159)
+
+| Preset | Run | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |
+|---|---|---|---|---|---|---|---|---|
+| Mobile | 1 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 20 ms |
+| Mobile | 2 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 10 ms |
+| Mobile | 3 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 20 ms |
+| Desktop | 1 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+| Desktop | 2 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+| Desktop | 3 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+
+Lighthouse audits the signed-out page; the pending card only exists
+while a signed-in user publishes, so it is covered by the axe and layout
+checks above instead.
+
+### Deviations and known limits
+
+- **Lighthouse runs the installed Chrome 159**, not Playwright's
+  Chromium 1259: on this machine Node's `spawn` of the Playwright binary
+  fails with `UNKNOWN` (Playwright itself still launches it).
+- **The rollback alert shows the browser's own text** ("Failed to
+  fetch") when the API is unreachable; the upload helpers from Sprint 2
+  pass network errors through unchanged.
+- **E2E stubs the Auth Emulator endpoints** (`accounts:signInWithPassword`,
+  `accounts:lookup`) with an unsigned token, as the emulator itself
+  issues; CI runs no emulator.

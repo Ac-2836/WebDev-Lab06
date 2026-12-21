@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   createPost,
   putWithProgress,
@@ -6,11 +13,16 @@ import {
   validateUploadFile,
 } from '../api/upload.ts';
 import { auth } from '../lib/firebase.ts';
+import type { PendingPost, Post } from '../types/post.ts';
 import { MediaUpload } from './MediaUpload.tsx';
 import styles from './Feed.module.css';
 
 interface EvidenceUploadFormProps {
   signedIn: boolean;
+  /** Optimistic setter; called inside the publish transition. */
+  onPending?: (pending: PendingPost) => void;
+  /** Receives the saved post from the 201 response. */
+  onPublished?: (post: Post) => void;
 }
 
 type UploadState =
@@ -20,8 +32,13 @@ type UploadState =
   | { status: 'error'; message: string };
 
 // sign -> direct PUT to object storage -> POST the CDN URL to the API.
-// The new post reaches the feed through the Pusher delta, not from here.
-export function EvidenceUploadForm({ signedIn }: EvidenceUploadFormProps) {
+// The whole publish runs in one transition, so the optimistic pending card
+// lasts exactly as long as the publish and disappears on success or error.
+export function EvidenceUploadForm({
+  signedIn,
+  onPending,
+  onPublished,
+}: EvidenceUploadFormProps) {
   const ids = { heading: useId(), caption: useId() };
   const [state, setState] = useState<UploadState>({ status: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
@@ -29,7 +46,7 @@ export function EvidenceUploadForm({ signedIn }: EvidenceUploadFormProps) {
   // Abort an upload still running when the form unmounts.
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -56,26 +73,40 @@ export function EvidenceUploadForm({ signedIn }: EvidenceUploadFormProps) {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const previewUrl = URL.createObjectURL(file);
     setState({ status: 'uploading', progress: 0 });
-    try {
-      const token = await user.getIdToken();
-      const { uploadUrl, publicUrl } = await requestSignature(file, token);
-      await putWithProgress(
-        uploadUrl,
-        file,
-        (progress) => setState({ status: 'uploading', progress }),
-        controller.signal
-      );
-      await createPost({ caption, mediaUrl: publicUrl }, token);
-      form.reset();
-      setState({ status: 'success' });
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setState({
-        status: 'error',
-        message: err instanceof Error ? err.message : 'Tải lên thất bại.',
+    startTransition(async () => {
+      onPending?.({
+        clientId: crypto.randomUUID(),
+        username: user.displayName ?? user.email ?? 'Bạn',
+        caption,
+        previewUrl,
       });
-    }
+      try {
+        const token = await user.getIdToken();
+        const { uploadUrl, publicUrl } = await requestSignature(file, token);
+        await putWithProgress(
+          uploadUrl,
+          file,
+          (progress) => setState({ status: 'uploading', progress }),
+          controller.signal
+        );
+        const post = await createPost({ caption, mediaUrl: publicUrl }, token);
+        // Updates after an await leave the transition unless wrapped again;
+        // inside it, the saved post and the optimistic revert commit together.
+        startTransition(() => onPublished?.(post));
+        form.reset();
+        setState({ status: 'success' });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setState({
+          status: 'error',
+          message: err instanceof Error ? err.message : 'Tải lên thất bại.',
+        });
+      } finally {
+        URL.revokeObjectURL(previewUrl);
+      }
+    });
   }
 
   const busy = state.status === 'uploading';

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Heart, Share2, ShieldCheck } from 'lucide-react';
-import type { Post } from '../types/post.ts';
+import type { PendingPost, Post } from '../types/post.ts';
 import styles from './Feed.module.css';
 
 export interface PostProps {
@@ -74,6 +74,37 @@ export function EvidencePostCard({ post }: PostProps) {
           Chia sẻ
         </button>
       </div>
+    </article>
+  );
+}
+
+interface PendingPostCardProps {
+  pending: PendingPost;
+}
+
+// Shown while a post is being published: the local preview, no actions
+// (there is nothing to like, verify or share until the API saves it).
+export function PendingPostCard({ pending }: PendingPostCardProps) {
+  const headingId = useId();
+
+  return (
+    <article
+      className={`${styles.card} ${styles.pending}`}
+      aria-labelledby={headingId}
+      aria-busy='true'
+    >
+      <header className={styles.cardHeader}>
+        <h3 id={headingId}>{pending.username}</h3>
+        <p className={styles.pendingNote}>Đang đăng...</p>
+      </header>
+      <img
+        className={styles.media}
+        src={pending.previewUrl}
+        alt={pending.caption}
+        width={800}
+        height={450}
+      />
+      <p>{pending.caption}</p>
     </article>
   );
 }

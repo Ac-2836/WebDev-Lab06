@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { mergePostDelta } from '../feed/merge-post-delta.ts';
 import { createPusherClient } from '../lib/pusher.ts';
 import type { Post } from '../types/post.ts';
@@ -26,5 +26,11 @@ export function useSocialFeed(initialPosts: Post[]) {
     };
   }, []);
 
-  return { posts };
+  // The POST /posts 201 body goes through the same merge as the Pusher
+  // delta, so a post shows once whichever of the two arrives first.
+  const addPost = useCallback((rawDoc: unknown) => {
+    setPosts((prev) => mergePostDelta(prev, rawDoc));
+  }, []);
+
+  return { posts, addPost };
 }

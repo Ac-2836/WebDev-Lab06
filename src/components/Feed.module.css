@@ -163,3 +163,11 @@
   background: var(--surface);
   font: inherit;
 }
+
+.pending .media {
+  opacity: 0.6;
+}
+
+.pendingNote {
+  font-style: italic;
+}
