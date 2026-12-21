@@ -275,3 +275,66 @@ approval key, which the implementation renamed.
   fixed in `eedb626`, logged in `docs/AI_FAILURE_AUDIT.md`.
 - **A real model run was not made.** The agent is tested with the AI SDK
   mock model; `QA_AGENT_MODEL` needs a gateway key the repo does not hold.
+
+## Bonus A4: security, magic-byte sniffing and INP hardening
+
+Branch `a4/hardening`, rules in `docs/project-rules.md` section 11. Local
+stack: production build served by Express (`SERVE_CLIENT=true`, port
+3012) with the env-built CSP, MongoDB replica set, soketi, RustFS and the
+Auth Emulator.
+
+### Security headers and CSP
+
+| Check | Result |
+|---|---|
+| Live headers on `/` | CSP `default-src 'self'`, no inline script, `object-src 'none'`, `frame-ancestors 'none'`; HSTS 2 years with preload; nosniff; `strict-origin-when-cross-origin` |
+| Browser walk under the CSP: feed, sign-up in the dialog, presigned PNG upload, the new image shown, tracker, a Sentry event (local DSN catcher) | all pass, **0 CSP violations**, no iframe |
+| CORS preflight from an origin outside the allowlist | no `Access-Control-Allow-Origin` (Vitest) |
+
+The first walk reported one `script-src eval` violation: Zod 4 probes
+`new Function` for its JIT. It is caught, so nothing broke, but a strict
+CSP reports it; `src/lib/zod-config.ts` sets `jitless` as the client's
+first import (a `z.config` call in the body of `main.tsx` ran too late:
+imported modules evaluate first).
+
+### Magic bytes on presigned uploads (RustFS)
+
+| Case | Answer |
+|---|---|
+| Real PNG | 201 |
+| HTML bytes PUT with a signed `image/png` type | 422, object deleted (`GET` 404 afterwards) |
+| Object never uploaded | 422 `Uploaded file not found` |
+| Another user's object | 403 |
+| 200 kB object, `readHead(key, 12)` | 12 bytes, `image/png` |
+| Empty object | no bytes, no type: 422 |
+
+### WCAG 2.2 AA
+
+| Check | Result |
+|---|---|
+| axe 4.14.1 (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`, best practices), light and dark, 375 and 1350 px, feed and tracker | 0 violations in all 8 runs (39 / 36 passes) |
+| Controls under 44 x 44 px, same 8 runs | none |
+| Tab walk | every control reached (feed 16 of 16, tracker 3 of 3), each with a visible `:focus-visible` outline of 3 px, light and dark |
+| Sign-in dialog | `:modal`; Tab cycles inside it (and through the browser UI, as native modal dialogs do), never reaches the page; axe 0; Escape closes it and focus returns to "Đăng nhập" |
+
+### INP
+
+The app streams no AI tokens, and XHR fires upload `progress` about every
+50 ms, so no update needs batching; none was added. Measured with the
+Event Timing API at 4x CPU throttling, 375 px: the slowest real
+interaction was **80 ms** (the click that opens the dialog); typing in the
+dialog stayed at 16-24 ms, under the 200 ms "good" INP limit. The probe was
+checked with a deliberately blocking 120 ms click handler, which it
+reported as 136 ms. A first run reported no interaction at all because
+the nav links reload the page and drop the observer; that number was not
+used.
+
+### Known limits
+
+- Checked against RustFS, not R2. Both are S3-compatible (`NoSuchKey`,
+  `InvalidRange`, ranged `GetObject`); the deployed check is part of
+  H3.10.
+- On the local database the seed posts point at `http://localhost:5175`
+  (seeded by an earlier run; the seed is idempotent), so on port 3012 the
+  CSP blocks those three seed images. On Render the first seed uses the
+  service's own origin, which `'self'` allows.
