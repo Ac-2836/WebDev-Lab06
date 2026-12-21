@@ -56,7 +56,7 @@ const app = createApp({
   routers: [
     createMediaRouter({ storage }),
     createAvatarRouter({ storage }),
-    createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl }),
+    createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl, media: storage }),
     createMandanRouter(),
   ],
   staticDir,
