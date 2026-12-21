@@ -17,6 +17,7 @@
     "preview": "vite preview apps/web",
     "api": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env apps/api/src/index.ts",
     "mcp:audit": "node --experimental-strip-types --no-warnings packages/mcp-audit/src/index.ts",
+    "mcp:http": "node --experimental-strip-types --no-warnings packages/mcp-audit/src/http-index.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
