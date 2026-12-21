@@ -1,4 +1,6 @@
 :root {
+  /* The scrollbar appearing after the feed loads must not move centred content. */
+  scrollbar-gutter: stable;
   color-scheme: light;
   --bg: #f7f7f5;
   --surface: #ffffff;

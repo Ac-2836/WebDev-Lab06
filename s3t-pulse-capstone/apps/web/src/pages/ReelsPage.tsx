@@ -50,6 +50,13 @@ export function ReelsPage() {
         {load.reels.map((reel) => (
           <ReelCard key={reel._id} reel={reel} onCount={setCount} />
         ))}
+        {/* Holds the first row's height while loading, so nothing shifts (CLS). */}
+        {load.status === 'loading' &&
+          ['a', 'b', 'c'].map((slot) => (
+            <div key={slot} className={styles.reel} aria-hidden='true'>
+              <div className={styles.video} />
+            </div>
+          ))}
       </div>
     </section>
   );
