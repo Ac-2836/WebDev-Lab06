@@ -9,9 +9,13 @@ import { seedMatches } from './mandan/seed.ts';
 import { createAvatarRouter } from './media/avatar.ts';
 import { createMediaRouter } from './media/routes.ts';
 import { createStorage, storageConfigFromEnv } from './media/storage.ts';
+import { createAuditLog } from './moderation/audit.ts';
+import { createModerationRouter } from './moderation/routes.ts';
 import { watchPosts } from './posts/change-stream.ts';
 import { createPostsRouter } from './posts/routes.ts';
 import { seedPosts } from './posts/seed.ts';
+import { createPrisma } from './postgres.ts';
+import { createRbac } from './rbac/rbac.ts';
 import { cspSourcesFromEnv } from './security-headers.ts';
 
 const { PORT, CLIENT_ORIGIN, MONGODB_URI } = process.env;
@@ -23,6 +27,9 @@ if (!PORT || !CLIENT_ORIGIN) {
 initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
 
 await connectMongo(MONGODB_URI);
+// A2: roles and the moderation audit log live in PostgreSQL.
+const prisma = createPrisma();
+await prisma.$connect();
 const storageConfig = storageConfigFromEnv();
 const storage = createStorage(storageConfig);
 // Seed images are served by the first (primary) client origin.
@@ -58,6 +65,7 @@ const app = createApp({
     createAvatarRouter({ storage }),
     createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl, media: storage }),
     createMandanRouter(),
+    createModerationRouter({ rbac: createRbac(prisma), audit: createAuditLog(prisma) }),
   ],
   staticDir,
 });
@@ -69,7 +77,7 @@ const server = app.listen(Number(PORT), () => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     server.close();
-    await Promise.all([stopWatchingPosts(), stopWatchingMatches()]);
+    await Promise.all([stopWatchingPosts(), stopWatchingMatches(), prisma.$disconnect()]);
     process.exit(0);
   });
 }

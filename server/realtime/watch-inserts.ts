@@ -13,6 +13,8 @@ interface WatchInsertsOptions<Doc> extends WatchOptions {
   event: string;
   /** Maps the inserted document to the client schema's shape. */
   toEvent: (doc: Doc) => unknown;
+  /** Also push deletes, as `{ _id }` under this event name. */
+  removedEvent?: string;
 }
 
 // Push, not poll: every insert becomes one Pusher delta, so clients never
@@ -23,6 +25,7 @@ export function watchInserts<Doc>({
   channel,
   event,
   toEvent,
+  removedEvent,
   pusher,
   retryMs = 2000,
 }: WatchInsertsOptions<Doc>) {
@@ -32,16 +35,23 @@ export function watchInserts<Doc>({
   let closed = false;
 
   const open = () => {
-    stream = model.watch([{ $match: { operationType: 'insert' } }], {
+    const operations = removedEvent ? ['insert', 'delete'] : ['insert'];
+    stream = model.watch([{ $match: { operationType: { $in: operations } } }], {
       ...(resumeAfter ? { resumeAfter } : {}),
     });
     stream.on('change', async (change) => {
       resumeAfter = change._id;
-      if (change.operationType !== 'insert') return;
+      const delta =
+        change.operationType === 'insert'
+          ? { name: event, data: toEvent(change.fullDocument as Doc) }
+          : change.operationType === 'delete' && removedEvent
+            ? { name: removedEvent, data: { _id: String(change.documentKey._id) } }
+            : undefined;
+      if (!delta) return;
       try {
-        await pusher.trigger(channel, event, toEvent(change.fullDocument as Doc));
+        await pusher.trigger(channel, delta.name, delta.data);
       } catch (err) {
-        console.error(`Pusher trigger ${channel}/${event} failed:`, (err as Error).message);
+        console.error(`Pusher trigger ${channel}/${delta.name} failed:`, (err as Error).message);
       }
     });
     stream.on('error', (err) => {

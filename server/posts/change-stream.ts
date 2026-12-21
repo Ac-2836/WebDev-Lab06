@@ -23,7 +23,8 @@ export const toPostEvent = (doc: PostDoc) => ({
   ...(doc.clientRequestId && { clientRequestId: doc.clientRequestId }),
 });
 
-// Every insert into posts becomes one `posts` / `inserted` delta.
+// Every insert into posts becomes one `posts` / `inserted` delta, and every
+// delete (a moderator removal, A2) one `posts` / `removed` delta.
 export const watchPosts = (options: WatchOptions) =>
   watchInserts<PostDoc>({
     ...options,
@@ -31,4 +32,5 @@ export const watchPosts = (options: WatchOptions) =>
     channel: 'posts',
     event: 'inserted',
     toEvent: toPostEvent,
+    removedEvent: 'removed',
   });
