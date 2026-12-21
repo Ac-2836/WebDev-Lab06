@@ -3,7 +3,8 @@
 One Render web service runs Express and serves the built client from the
 same origin, so the feed (`/`) and the Man Dan FC tracker
 (`/?view=tracker`) share one URL. Production services: MongoDB Atlas
-(Change Streams), Pusher Channels, Firebase Authentication
+(Change Streams), a managed PostgreSQL (roles and the moderation audit
+log, bonus A2), Pusher Channels, Firebase Authentication
 (email/password), Cloudflare R2 (evidence images) and Sentry (errors and
 Web Vitals). I create every account and type every secret into the
 dashboards myself; none of them goes into git.
@@ -21,6 +22,22 @@ but they are still set as environment variables, not committed.
    outbound IP; the database user and password are what protect the data.
 4. Connect -> Drivers: copy the `mongodb+srv://...` string and put the
    database name `lab6` before the `?`. This is `MONGODB_URI` **(secret)**.
+
+## 1b. PostgreSQL (bonus A2)
+
+1. Create a PostgreSQL 17 database: Render -> New -> Postgres (free plan,
+   same region as the web service; a free Render database expires after
+   30 days), or Neon (free, does not expire).
+2. Copy its connection string (Render: *Internal Database URL*, since the
+   web service runs in the same region). This is `DATABASE_URL`
+   **(secret)**.
+3. Nothing to run by hand: `npm start` applies the migrations
+   (`prisma migrate deploy`) before the server starts, which creates the
+   tables, the append-only trigger and the three roles.
+4. After signing in once on the deployed site, make yourself a moderator
+   from a local shell (the URL goes in the shell for this one command,
+   never in a file in the repo):
+   `DATABASE_URL=<external URL> npm run rbac:grant -- <email> moderator`.
 
 ## 2. Pusher Channels
 
@@ -84,7 +101,7 @@ nothing (local runs and CI).
 2. Runtime **Node**; Build command
    `npx -y npm@11.5.2 ci --include=dev && npm run build` (the lockfile is
    written by npm 11; npm 10, bundled with Node 22, rejects it, see
-   `docs/VERIFICATION.md`); Start command `npm start`; Health check path
+   `docs/VERIFICATION.md`); Start command `npm start` (migrations, then the server); Health check path
    `/api/health`; plan Free.
 3. Environment variables (Render -> Environment). The `VITE_*` values are
    read at build time, so set them before the first build.
@@ -95,6 +112,7 @@ nothing (local runs and CI).
 | `SERVE_CLIENT` | `true` |
 | `CLIENT_ORIGIN` | `https://<service>.onrender.com` |
 | `MONGODB_URI` | Atlas string from 1.4 **(secret)** |
+| `DATABASE_URL` | PostgreSQL string from 1b.2 **(secret)** |
 | `PUSHER_APP_ID` | from 2.2 |
 | `PUSHER_KEY` | from 2.2 |
 | `PUSHER_SECRET` | from 2.2 **(secret)** |
@@ -143,5 +161,5 @@ Leave the local-only variables unset in production: `PUSHER_HOST`,
 ## Local stack (for comparison)
 
 `.env.example` documents the local equivalents: MongoDB replica set,
-soketi and RustFS in Docker, the Firebase Auth Emulator with project
+PostgreSQL 17 (port 5434), soketi and RustFS in Docker, the Firebase Auth Emulator with project
 `demo-lab6`, and no Sentry DSN.

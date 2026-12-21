@@ -388,3 +388,59 @@ idempotency doing its job, since each tab flushes on its own and only the
 - The queue is per browser profile, not synced across devices.
 - Where IndexedDB is missing the queue lives in memory and is lost on
   reload (the card still shows until then).
+
+## Bonus A2: polyglot moderation (PostgreSQL + MongoDB)
+
+Branch `a2/polyglot-db`, rules in `docs/project-rules.md` section 11.
+Real stack: production build on the Vite preview (5175), API (3002),
+MongoDB replica set, PostgreSQL 17 (Docker, 5434), soketi, RustFS and the
+Auth Emulator. Two browser contexts, two accounts registered through the
+UI; a pusher-js client on soketi recorded the `posts` channel.
+
+### Schema
+
+`prisma migrate deploy` on an empty database: tables `users`, `roles`,
+`user_roles`, `moderation_audit`; indexes include `user_roles_role_id_idx`
+and `moderation_audit_target_id_action_timestamp_idx`; roles `member`,
+`moderator`, `admin`. `TRUNCATE moderation_audit` is refused by the
+trigger ("append-only (TRUNCATE refused)").
+
+### Real stack
+
+| Check | Result |
+|---|---|
+| Moderator account before any grant | 0 "Gỡ bài" buttons (member) |
+| `npm run rbac:grant -- <email> moderator` | "Granted moderator to ..."; after a reload, one button per post (5) |
+| The fan publishes from the UI | the `posts/inserted` delta carries the same `clientRequestId` as the request body (AI Failure 09 fixed) |
+| The fan calls `DELETE /api/v2/posts/:id` with its own token | 403 |
+| The fan reads the audit listing | 403 |
+| Moderator: open the dialog, Escape | the dialog closes, focus is back on the "Gỡ bài" button |
+| Moderator removes with the reason `Ảnh không liên quan'); DROP TABLE users; --` | the post leaves both tabs; one `posts/removed { _id }` delta; MongoDB count 0 |
+| Audit listing for that post | one `remove_post` row, the reason stored as plain text, snapshot caption matches; the `users` table is intact |
+| `UPDATE moderation_audit ...` in psql | refused: "moderation_audit is append-only (UPDATE refused)" |
+
+### Tests
+
+- Vitest 216 passed, including `server/rbac/rbac.test.ts` (6),
+  `server/moderation/audit.test.ts` (7) and
+  `server/moderation/moderation-api.test.ts` (14): a failed MongoDB delete
+  leaves no audit row, an unreachable PostgreSQL deletes nothing, two
+  moderators racing give 200 and 404 with one row.
+- Playwright 16 passed, including `tests/e2e/moderation.spec.ts` (red
+  check: a non-modal dialog fails it).
+- `scan_env_secrets .`: 155 files, 0 findings. `audit_wcag_route`: 0
+  violations on `/` and `/?view=tracker`.
+
+### Known limits
+
+- The Redis rate limiter (optional on the slide) is not built; one
+  instance runs, see `docs/project-rules.md` section 11.
+- The audit index test turns sequential scans off: on a small table the
+  planner prefers a scan, so it shows the index serves the query, not that
+  the planner picks it today.
+- Tests write fresh rows into the development PostgreSQL (unique ids,
+  nothing deleted); audit rows cannot be deleted by design.
+- After a removal the focus goes to the page, since the post and its
+  button are gone.
+- A role change shows in the UI after the next page load; the server
+  checks the role on every request.
