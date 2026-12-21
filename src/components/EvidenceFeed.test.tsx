@@ -526,7 +526,8 @@ describe('EvidenceFeed moderation', () => {
       'Không gỡ được bài: Moderator role required'
     );
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByText(CAPTION, { selector: 'p' })).toBeTruthy();
+    // The dialog repeats the caption, so look for the post's own card.
+    expect(screen.getByRole('article', { name: 'Fan S3T' })).toBeTruthy();
   });
 
   it('cancels without removing', async () => {

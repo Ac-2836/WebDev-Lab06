@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 // Shared by the e2e specs: the Firebase Auth Emulator endpoints are stubbed
 // so CI needs no emulator; nothing real is signed in.
@@ -67,4 +67,22 @@ export async function stubAuthEmulator(page: Page) {
     }
     return route.fulfill({ status: 404, headers: CORS, json: {} });
   });
+}
+
+export async function signIn(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Email').fill(USER.email);
+  // Stubbed emulator: any value is accepted, nothing real is sent.
+  await dialog.getByLabel('Mật khẩu').fill(`e2e-${Date.now()}`);
+  await dialog.getByRole('button', { name: 'Đăng nhập' }).click();
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+}
+
+// A signed-in feed asks GET /api/v2/me for its roles (A2).
+export async function stubRoles(page: Page, roles: string[] = ['member']) {
+  await page.route('**/api/v2/me', (route) =>
+    route.fulfill({ headers: CORS, json: { uid: USER.uid, roles } })
+  );
 }

@@ -1,11 +1,13 @@
-import { useOptimistic } from 'react';
+import { useOptimistic, useState } from 'react';
 import { SEED_STORIES } from '../data/seed.ts';
 import { useSocialFeed } from '../hooks/useSocialFeed.ts';
+import { useIsModerator } from '../moderation/useIsModerator.ts';
 import { createIdbQueue, type UploadQueue } from '../offline/upload-queue.ts';
 import { useUploadQueue } from '../offline/useUploadQueue.ts';
 import type { PendingPost, Post } from '../types/post.ts';
 import { EvidenceUploadForm } from './EvidenceUploadForm.tsx';
 import { PostStream } from './PostStream.tsx';
+import { RemovePostDialog } from './RemovePostDialog.tsx';
 import { StoriesStrip } from './StoriesStrip.tsx';
 import styles from './Feed.module.css';
 
@@ -26,7 +28,9 @@ export function EvidenceFeed({
   signedIn,
   queue = browserQueue(),
 }: EvidenceFeedProps) {
-  const { posts, addPost } = useSocialFeed(initialPosts);
+  const { posts, addPost, dropPost } = useSocialFeed(initialPosts);
+  const isModerator = useIsModerator(signedIn);
+  const [removing, setRemoving] = useState<Post | null>(null);
   const { queued, enqueue, syncError } = useUploadQueue({
     queue,
     signedIn,
@@ -57,7 +61,19 @@ export function EvidenceFeed({
           <p role='alert'>Không gửi được bài đã lưu: {syncError}</p>
         )}
       </div>
-      <PostStream posts={posts} pending={stillPending} queued={stillQueued} />
+      <PostStream
+        posts={posts}
+        pending={stillPending}
+        queued={stillQueued}
+        onRemove={isModerator ? setRemoving : undefined}
+      />
+      {removing && (
+        <RemovePostDialog
+          post={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={dropPost}
+        />
+      )}
     </>
   );
 }

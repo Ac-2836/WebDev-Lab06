@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { PostSchema, type Post } from '../types/post.ts';
 
 /**
@@ -9,4 +10,13 @@ export function mergePostDelta(prev: Post[], raw: unknown): Post[] {
   if (!parsed.success) return prev;
   const doc = parsed.data;
   return prev.some((p) => p._id === doc._id) ? prev : [doc, ...prev];
+}
+
+const RemovedSchema = z.object({ _id: z.string() });
+
+/** Drops the post a `posts/removed` delta names; anything else is ignored. */
+export function dropRemovedPost(prev: Post[], raw: unknown): Post[] {
+  const parsed = RemovedSchema.safeParse(raw);
+  if (!parsed.success || !prev.some((p) => p._id === parsed.data._id)) return prev;
+  return prev.filter((p) => p._id !== parsed.data._id);
 }
