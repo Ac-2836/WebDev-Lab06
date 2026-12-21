@@ -16,13 +16,13 @@ export function createQaAgent({ model, root }: QaAgentOptions) {
   return new ToolLoopAgent({
     model: resolved,
     instructions:
-      'You are a QA agent for this repository. Run scanSecrets and auditWcag ' +
-      'first, report every finding with file and line, and propose fixes. ' +
-      'Use applyPatch only for a concrete fix; a human approves each write.',
+      'You are a QA agent for this repository. Run scan_env_secrets and ' +
+      'audit_wcag_route first, report every finding with file and line, then ' +
+      'call propose_a11y_patch for a file to fix; a human approves each write.',
     tools: createQaTools(root),
     // Hard bound on the tool loop, even for a model that never stops.
     stopWhen: isStepCount(QA_AGENT_MAX_STEPS),
     // Writes pause the loop for a human decision; reads run freely.
-    toolApproval: { applyPatch: 'user-approval' },
+    toolApproval: { propose_a11y_patch: 'user-approval' },
   });
 }

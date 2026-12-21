@@ -1,11 +1,12 @@
-import { readFile, writeFile } from 'node:fs/promises';
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
-import { chromium } from '@playwright/test';
 import { z } from 'zod';
-import { proposeA11yPatch } from './a11y-patch.ts';
-import { findAriaViolations } from './aria-violations.ts';
-import { findEnvLeaks } from './scanners.ts';
-import { readProjectFiles, resolveInsideRoot, resolveScanDir } from './walk.ts';
+import {
+  auditHosts,
+  auditWcagRoute,
+  patchA11yFile,
+  scanEnvSecrets,
+  type Refused,
+} from './operations.ts';
 
 const FindingSchema = z.object({
   file: z.string(),
@@ -22,32 +23,39 @@ const ViolationSchema = z.object({
   message: z.string(),
 });
 
-const failure = (text: string) => ({
+const failure = (text: string): CallToolResult => ({
   isError: true,
-  content: [{ type: 'text' as const, text }],
+  content: [{ type: 'text', text }],
 });
-
-const DEFAULT_HOSTS = ['localhost', '127.0.0.1'];
 
 interface AuditServerOptions {
   root: string;
-  /** Extra hosts audit_wcag_route may open; defaults to AUDIT_ALLOWED_HOSTS. */
-  allowedHosts?: string[];
+  /** Comma-separated extra hosts for audit_wcag_route; defaults to AUDIT_ALLOWED_HOSTS. */
+  allowedHosts?: string;
 }
 
-export function createAuditServer({
-  root,
-  allowedHosts = process.env.AUDIT_ALLOWED_HOSTS?.split(',').map((h) => h.trim()) ?? [],
-}: AuditServerOptions) {
+export function createAuditServer({ root, allowedHosts }: AuditServerOptions) {
   const server = new McpServer({ name: 'mcp-audit-server', version: '3.0.0' });
-  const hosts = new Set([...DEFAULT_HOSTS, ...allowedHosts.filter(Boolean)]);
+  const hosts = auditHosts(allowedHosts);
 
-  // Tool errors become an isError frame the agent can read; never a crash.
-  const guarded =
-    <A,>(name: string, run: (args: A) => Promise<CallToolResult>) =>
+  // Refusals and crashes both become an isError frame the agent can read.
+  // `problems` > 0 also marks the result as an error the caller must act on.
+  const respond =
+    <A, R extends object>(
+      name: string,
+      run: (args: A) => Promise<Refused | R>,
+      summarize: (output: R) => { text: string; problems: number }
+    ) =>
     async (args: A): Promise<CallToolResult> => {
       try {
-        return await run(args);
+        const output = await run(args);
+        if ('error' in output) return failure(output.error);
+        const { text, problems } = summarize(output);
+        return {
+          isError: problems > 0,
+          content: [{ type: 'text', text }],
+          structuredContent: { ...output },
+        };
       } catch (err) {
         console.error(`${name} failed:`, err);
         return failure(`${name} failed: ${(err as Error).message}`);
@@ -69,22 +77,18 @@ export function createAuditServer({
       }),
       annotations: { readOnlyHint: true },
     },
-    guarded('scan_env_secrets', async ({ dir }: { dir: string }) => {
-      const target = await resolveScanDir(root, dir);
-      if ('error' in target) return failure(target.error);
-      const files = await readProjectFiles(target.abs);
-      const findings = findEnvLeaks(files);
-      const text =
-        findings.length === 0
-          ? `scan_env_secrets: ${files.length} files in "${dir}", no findings`
-          : `scan_env_secrets: ${findings.length} finding(s) in "${dir}"\n` +
-            findings.map((f) => `${f.file}:${f.line} [${f.rule}] ${f.message}`).join('\n');
-      return {
-        isError: findings.length > 0,
-        content: [{ type: 'text' as const, text }],
-        structuredContent: { dir, scannedFiles: files.length, findings },
-      };
-    })
+    respond(
+      'scan_env_secrets',
+      ({ dir }: { dir: string }) => scanEnvSecrets(root, dir),
+      ({ dir, scannedFiles, findings }) => ({
+        problems: findings.length,
+        text:
+          findings.length === 0
+            ? `scan_env_secrets: ${scannedFiles} files in "${dir}", no findings`
+            : `scan_env_secrets: ${findings.length} finding(s) in "${dir}"\n` +
+              findings.map((f) => `${f.file}:${f.line} [${f.rule}] ${f.message}`).join('\n'),
+      })
+    )
   );
 
   server.registerTool(
@@ -102,37 +106,18 @@ export function createAuditServer({
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    guarded('audit_wcag_route', async ({ url }: { url: string }) => {
-      const parsed = URL.canParse(url) ? new URL(url) : null;
-      if (!parsed || !/^https?:$/.test(parsed.protocol)) {
-        return failure(`"${url}" is not an http(s) URL`);
-      }
-      if (!hosts.has(parsed.hostname)) {
-        return failure(`host "${parsed.hostname}" is not allowed; allowed: ${[...hosts].join(', ')}`);
-      }
-
-      const browser = await chromium.launch();
-      try {
-        const page = await browser.newPage();
-        const response = await page.goto(url, { waitUntil: 'networkidle' });
-        if (response && !response.ok()) {
-          return failure(`${url} answered HTTP ${response.status()}`);
-        }
-        const violations = findAriaViolations(await page.locator('body').ariaSnapshot());
-        const text =
+    respond(
+      'audit_wcag_route',
+      ({ url }: { url: string }) => auditWcagRoute(url, hosts),
+      ({ url, violations }) => ({
+        problems: violations.length,
+        text:
           violations.length === 0
             ? `audit_wcag_route: ${url} has no violations`
             : `audit_wcag_route: ${violations.length} violation(s) on ${url}\n` +
-              violations.map((v) => `[${v.rule}] ${v.message}`).join('\n');
-        return {
-          isError: violations.length > 0,
-          content: [{ type: 'text' as const, text }],
-          structuredContent: { url, violationCount: violations.length, violations },
-        };
-      } finally {
-        await browser.close();
-      }
-    })
+              violations.map((v) => `[${v.rule}] ${v.message}`).join('\n'),
+      })
+    )
   );
 
   server.registerTool(
@@ -151,23 +136,18 @@ export function createAuditServer({
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    guarded('propose_a11y_patch', async ({ file }: { file: string }) => {
-      const abs = resolveInsideRoot(root, file);
-      if (!abs) return failure(`"${file}" is outside the project root`);
-      if (!/\.(tsx|jsx)$/.test(file)) return failure(`"${file}" is not a .tsx or .jsx file`);
-
-      const source = await readFile(abs, 'utf8');
-      const { patched, diff, fixed, manual } = proposeA11yPatch(source, file);
-      if (patched !== source) await writeFile(abs, patched);
-      const text = [
-        diff || `propose_a11y_patch: nothing to change in ${file}`,
-        ...manual.map((f) => `needs a human: ${f.file}:${f.line} [${f.rule}] ${f.message}`),
-      ].join('\n');
-      return {
-        content: [{ type: 'text' as const, text }],
-        structuredContent: { file, diff, fixed, manual },
-      };
-    })
+    respond(
+      'propose_a11y_patch',
+      ({ file }: { file: string }) => patchA11yFile(root, file),
+      // A successful patch is not an error, even when manual issues remain.
+      ({ file, diff, manual }) => ({
+        problems: 0,
+        text: [
+          diff || `propose_a11y_patch: nothing to change in ${file}`,
+          ...manual.map((f) => `needs a human: ${f.file}:${f.line} [${f.rule}] ${f.message}`),
+        ].join('\n'),
+      })
+    )
   );
 
   return server;
