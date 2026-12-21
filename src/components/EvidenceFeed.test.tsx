@@ -405,6 +405,31 @@ describe('EvidenceFeed offline queue', () => {
     expect(await queue.list()).toEqual([]);
   });
 
+  // An `online` event that lands while an earlier flush is still running
+  // must not be dropped: it runs another flush after the current one.
+  it('flushes again for an online event that arrives mid-flush', async () => {
+    const queue = createMemoryQueue();
+    await queue.put(queued);
+    const firstSign = deferred<never>();
+    api.requestSignature.mockReturnValueOnce(firstSign.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
+    await waitFor(() => expect(api.requestSignature).toHaveBeenCalledTimes(1));
+
+    api.requestSignature.mockResolvedValue({
+      uploadUrl: 'http://localhost:9000/signed',
+      publicUrl: published.mediaUrl,
+      expiresIn: 120,
+    });
+    api.createPost.mockResolvedValue({ ...published, clientRequestId: queued.clientRequestId });
+    await act(async () => window.dispatchEvent(new Event('online')));
+    await act(async () => firstSign.reject(new NetworkError('Mất kết nối mạng.')));
+
+    await waitFor(() => expect(publishedCaptions()).toHaveLength(1));
+    expect(api.requestSignature).toHaveBeenCalledTimes(2);
+    expect(queuedCards()).toHaveLength(0);
+    expect(await queue.list()).toEqual([]);
+  });
+
   it('hides a queued card once its post reaches the feed', async () => {
     const queue = createMemoryQueue();
     await queue.put(queued);
