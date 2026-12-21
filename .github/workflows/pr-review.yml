@@ -1,0 +1,91 @@
+name: PR review
+
+# Bonus A3 (slide 38): a read-only Gemini reviewer over the remote MCP
+# audit server. `pull_request`, never `pull_request_target`: a fork PR runs
+# without secrets, and this job skips it outright. The token can read the
+# code and write PR comments only; it cannot push, approve or merge.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+      postgres:
+        image: postgres:17
+        ports: ['5434:5432']
+        env:
+          POSTGRES_USER: lab6
+          POSTGRES_PASSWORD: lab6-pg-local
+          POSTGRES_DB: lab6
+        options: >-
+          --health-cmd "pg_isready -U lab6" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      soketi:
+        image: quay.io/soketi/soketi:1.6-16-debian
+        ports: ['6002:6001']
+        env:
+          SOKETI_DEFAULT_APP_ID: lab6
+          SOKETI_DEFAULT_APP_KEY: lab6-key
+          SOKETI_DEFAULT_APP_SECRET: lab6-secret
+    env:
+      MONGODB_URI: mongodb://localhost:27017/lab6?directConnection=true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install -g npm@11.5.2
+      - run: npm ci
+      # Placeholder values only; the preview talks to the local API.
+      - run: cp .env.example .env
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate
+      - run: npm run build
+      - name: Start the API, the preview and the MCP HTTP server
+        run: |
+          npm run server > api.log 2>&1 &
+          npm run preview > preview.log 2>&1 &
+          npm run mcp:http -- . > mcp.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3002/api/health > /dev/null \
+              && curl -sf http://localhost:5175/ > /dev/null \
+              && [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3920/mcp)" = 403 ] \
+              && exit 0
+            sleep 2
+          done
+          cat api.log preview.log mcp.log
+          exit 1
+      - name: PR diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr diff ${{ github.event.pull_request.number }} --repo ${{ github.repository }} > pr.diff
+      - name: Review with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: npm run review:pr -- pr.diff review.md
+      - name: Post or update the review comment
+        if: hashFiles('review.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh pr comment ${{ github.event.pull_request.number }}
+          --repo ${{ github.repository }} --body-file review.md
+          --edit-last --create-if-none
