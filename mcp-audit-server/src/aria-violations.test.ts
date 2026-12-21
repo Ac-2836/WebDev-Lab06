@@ -92,6 +92,19 @@ describe('findAriaViolations', () => {
     ).toEqual([]);
   });
 
+  // Playwright single-quotes a YAML line whose text holds ": " (a heading
+  // like "Man Dan FC: chuỗi thua ..."); inside it, ' is written ''.
+  it('reads nodes on YAML single-quoted lines', () => {
+    expect(
+      findAriaViolations(
+        "- main:\n" +
+          "  - 'heading \"Man Dan FC: chuỗi thua\" [level=1]'\n" +
+          "  - 'link \"Fan''s view: live\"':\n" +
+          "  - 'button \"\": x'"
+      )
+    ).toEqual([expect.objectContaining({ rule: 'unnamed-control', role: 'button', line: 4 })]);
+  });
+
   it('treats an empty snapshot as a page without h1', () => {
     expect(findAriaViolations('').map((v) => v.rule)).toEqual(['missing-h1']);
   });
