@@ -22,6 +22,12 @@ import { createAuditServer } from './server.ts';
 //       false. Writes the patched .tsx/.jsx file inside root and returns
 //       { file, diff, fixed[], manual[] }. A file outside root, a missing
 //       file or another extension -> isError true, nothing written.
+//   - measure_web_vitals({ url })   readOnlyHint true (A3, slide 38). Same
+//       host rule as audit_wcag_route. Headless Chromium: LCP and CLS from
+//       PerformanceObserver, and the longest Event Timing entry for one
+//       click on the first button in main (an INP sample, 0 under the 16 ms
+//       threshold, null without a button). Over the "good" limits (LCP
+//       2500 ms, CLS 0.1, interaction 200 ms) -> isError true.
 //   Every result also carries a text copy; errors never crash the server.
 const AWS_KEY = 'AKIA' + 'IOSFODNN7EXAMPLE';
 
@@ -39,6 +45,11 @@ const FIXTURES: Record<string, string> = {
 
 const PAGES: Record<string, string> = {
   '/clean': '<main><h1>Bảng tin</h1><button type="button">Thích</button></main>',
+  '/vitals-fast':
+    '<main><h1>Bảng tin</h1><p>Nội dung</p><button type="button" onclick="this.textContent=\'Đã thích\'">Thích</button></main>',
+  '/vitals-slow':
+    '<main><h1>Bảng tin</h1><button type="button" onclick="const t=performance.now();while(performance.now()-t<300){}">Chậm</button></main>',
+  '/vitals-none': '<main><h1>Chỉ có chữ</h1><p>Không có nút.</p></main>',
   '/defects':
     '<main><h2>Không có h1</h2><button type="button"><svg aria-hidden="true"></svg></button><input type="text"></main>',
 };
@@ -83,17 +94,19 @@ const textOf = (result: Awaited<ReturnType<typeof call>>) =>
 const out = <T,>(result: Awaited<ReturnType<typeof call>>) =>
   result.structuredContent as unknown as T;
 
-describe('three-tool dev agent mcp server', () => {
-  it('lists exactly the three tools with their annotations', async () => {
+describe('dev agent mcp server', () => {
+  it('lists exactly the four tools with their annotations', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'audit_wcag_route',
+      'measure_web_vitals',
       'propose_a11y_patch',
       'scan_env_secrets',
     ]);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(byName.scan_env_secrets?.annotations?.readOnlyHint).toBe(true);
     expect(byName.audit_wcag_route?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.measure_web_vitals?.annotations?.readOnlyHint).toBe(true);
     expect(byName.propose_a11y_patch?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: false,
@@ -186,6 +199,49 @@ describe('three-tool dev agent mcp server', () => {
       await call('propose_a11y_patch', { file: '../escape.tsx' });
       const next = await call('scan_env_secrets', { dir: 'clean' });
       expect(next.isError).toBeFalsy();
+    });
+  });
+
+  describe('measure_web_vitals', () => {
+    interface Vitals {
+      url: string;
+      lcpMs: number | null;
+      cls: number;
+      interaction: { target: string; durationMs: number } | null;
+    }
+
+    it('reports LCP, CLS and a click sample for a fast page', async () => {
+      const result = await call('measure_web_vitals', { url: `${base}/vitals-fast` });
+
+      expect(result.isError).toBeFalsy();
+      const vitals = out<Vitals>(result);
+      expect(vitals.lcpMs).toBeGreaterThan(0);
+      expect(vitals.cls).toBeGreaterThanOrEqual(0);
+      expect(vitals.cls).toBeLessThanOrEqual(0.1);
+      expect(vitals.interaction).toMatchObject({ target: 'Thích' });
+      expect(vitals.interaction?.durationMs).toBeLessThan(200);
+      expect(textOf(result)).toMatch(/LCP \d+ ms/);
+    });
+
+    it('flags a click handler that blocks the main thread', async () => {
+      const result = await call('measure_web_vitals', { url: `${base}/vitals-slow` });
+
+      expect(result.isError).toBe(true);
+      expect(out<Vitals>(result).interaction?.durationMs).toBeGreaterThanOrEqual(250);
+      expect(textOf(result)).toMatch(/interaction .* over 200 ms/);
+    });
+
+    it('has no click sample on a page without a button', async () => {
+      const result = await call('measure_web_vitals', { url: `${base}/vitals-none` });
+
+      expect(out<Vitals>(result).interaction).toBeNull();
+    });
+
+    it('refuses a host outside the allowlist', async () => {
+      const result = await call('measure_web_vitals', { url: 'https://example.com/' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/not allowed/);
     });
   });
 });
