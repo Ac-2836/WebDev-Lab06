@@ -69,7 +69,7 @@ export interface WebVitals {
   url: string;
   lcpMs: number | null;
   cls: number;
-  /** One click on the first button in main: an INP sample, not field INP. */
+  /** One click on the first enabled button in main: an INP sample, not field INP. */
   interaction: { target: string; durationMs: number } | null;
 }
 
@@ -112,7 +112,8 @@ export async function measureWebVitals(
     if (response && !response.ok()) {
       return { error: `${url} answered HTTP ${response.status()}` };
     }
-    const button = page.locator('main button').first();
+    // A disabled button never becomes clickable; Playwright would wait 30 s.
+    const button = page.locator('main button:enabled').first();
     let target: string | null = null;
     if ((await button.count()) > 0) {
       target = (await button.innerText()).trim();

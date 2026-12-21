@@ -126,7 +126,7 @@ export function createAuditServer({ root, allowedHosts }: AuditServerOptions) {
     'measure_web_vitals',
     {
       description:
-        'Loads a local page in headless Chromium and reports LCP and CLS, plus the longest Event Timing entry for one click on the first button in main (an INP sample). Flags values over 2500 ms, 0.1 and 200 ms. Only localhost URLs unless AUDIT_ALLOWED_HOSTS lists more.',
+        'Loads a local page in headless Chromium and reports LCP and CLS, plus the longest Event Timing entry for one click on the first enabled button in main (an INP sample). Flags values over 2500 ms, 0.1 and 200 ms. Only localhost URLs unless AUDIT_ALLOWED_HOSTS lists more.',
       inputSchema: z.object({
         url: z.string().min(1).describe('Page URL, e.g. http://localhost:5175/'),
       }),
