@@ -743,3 +743,116 @@ rubric). Submitted together with the homework.
 - The Gemini key is mine: created in Google AI Studio and added by me as
   the repository secret `GEMINI_API_KEY`; it never enters the repo, logs or
   chat.
+
+## 12. Capstone Rules: S3T Pulse (slides 40-44)
+
+### Scope and layout
+
+- `s3t-pulse-capstone/` is an npm-workspaces monorepo with the slide 43
+  tree: `apps/web` (React 19 + TS strict + WebMCP), `apps/api` (Express 5 +
+  Mongoose 8 + presigner), `packages/mcp-audit` (MCP server v2 +
+  ToolLoopAgent), `tests/e2e` (Playwright), plus its own `AGENTS.md`,
+  `AI_FAILURE_AUDIT.md`, `README.md` and lockfile. The root app, its
+  config and its CI ignore the folder; the folder imports nothing from the
+  root.
+- GitHub runs workflows only from the repository root, so the capstone job
+  is `.github/workflows/capstone.yml` with `working-directory:
+  s3t-pulse-capstone`; the slide's nested `ci.yml` path would never run.
+- Ports: web 5176, API 3012. Local services are the Lab 6 containers
+  (MongoDB replica set 27019, soketi 6002, RustFS 9000, Auth Emulator 9199)
+  with the database `s3tpulse`.
+- Same process as sections 7-11: branch `capstone/s3t-pulse`, one PR,
+  contract first, red then green, scope `capstone`. Code ported from the
+  homework (token guard, presigner, losing-streak logic, MCP tools, QA
+  agent, e2e auth stub) keeps its tests: the test file is committed first
+  and proven red once by the missing module (its second red proof is the
+  homework commit it comes from); new logic is proven red twice.
+- Audit entries go in `s3t-pulse-capstone/AI_FAILURE_AUDIT.md`, numbered
+  on from the root file (`## AI Failure 12 (Capstone): ...`).
+- All people, teams, scores and evidence are a fictional training case; the
+  UI and the seed data say so.
+
+### Track A: #JusticeForHimassTanVuu
+
+- `GET /api/reels`: newest first, Zod-parsed by the client. A reel has
+  title, player (`himass` / `tanvuu`), zone, `videoUrl`, `fps`,
+  `verticalRecoilDeg`, `syncOffsetMs`, `petitionCount`, an `evidence`
+  dossier (label, detail, source) and `createdAt`.
+- `GET /api/reels/:id`: 400 for a malformed id, 404 for an unknown one.
+- `POST /api/reels/:id/petition` (Bearer): 401 without a valid token and
+  nothing written; the first signature of a user answers 201
+  `{ status: 'SIGNED', petitionCount }`, a repeat 200 `ALREADY` with the
+  count unchanged. A `Signature { reelId, uid }` unique index decides; the
+  count moves only with `$inc` (never read-modify-write), and an `E11000`
+  race answers `ALREADY`.
+- Web: `/` is the reel feed (60 fps handcam webm, plays when 75 % visible,
+  pauses offscreen, muted, `playsInline`), each with the Recoil Telemetry
+  HUD (badge NOMINAL / MARGINAL / DESYNC from fps, zone delta) and a
+  petition button; `/dossier/:id` is the evidence dossier of one reel.
+  Live counts come from Pusher.
+
+### Track B: Man Dan FC Crisis & Streak Tracker
+
+- `GET /api/matches`: the season's matches (fictional league); the client
+  derives the current losing streak and the table with the change of the
+  second-from-bottom gap.
+- `GET /api/reactions` (latest 30) and `POST /api/reactions` (Bearer): text
+  1-280 characters, `clientRequestId` (UUID) unique per author: a repeat
+  answers 200 with the saved reaction and writes nothing; an optional
+  `mediaUrl` must sit under the author's own
+  `<MEDIA_PUBLIC_URL>/reactions/<uid>/` prefix (403 otherwise) and its first
+  bytes must be JPEG, PNG or WebP (422 otherwise, ranged GET only).
+- `POST /api/media/sign` (Bearer): JPEG / PNG / WebP up to 5 MiB, presigned
+  PUT for 120 s with content type and length signed. No media byte passes
+  through the API's memory on upload.
+- Web: `/tracker` shows the streak counter, the table and the matchday
+  fan reaction feed; new reactions arrive as Pusher deltas merged by `_id`.
+
+### Realtime and data
+
+- One Pusher channel `pulse`: `petition` `{ reelId, petitionCount }`,
+  `reaction` (the saved reaction) and `match` (an inserted match), all from
+  MongoDB Change Streams. The client never refetches a list on an event.
+- Collections `reels`, `signatures`, `reactions` (`createdAt` index and
+  the unique `{ authorUid, clientRequestId }` index) and `matches`.
+
+### Frontend
+
+- React 19 `createRoot`, React Router v7 (`createBrowserRouter`) with
+  `/`, `/dossier/:id`, `/tracker` and a 404 route; every route sets its
+  `document.title` and has one `h1`.
+- Split Context: state and dispatch in two contexts over one pure
+  `useReducer` (theme and signed reels); a component that only dispatches
+  does not re-render when the state changes.
+- Zod parses every API response before use; no `any`.
+- WCAG 2.2 AA: landmarks and a skip link, 44 x 44 px targets, visible
+  focus ring, contrast at least 4.5:1 in light and dark themes, native
+  `<dialog>` for sign-in and consent; axe has no violation on any route in
+  either theme; Lighthouse accessibility at least 95.
+
+### Dual agents
+
+- WebMCP (browser): when `navigator.modelContext` exists the app registers
+  `list_reels` and `get_crisis_status` (read-only) and `sign_petition` and
+  `post_fan_reaction` (write). A write tool validates its input, then calls
+  `client.requestUserInteraction()` whose callback opens a native
+  `<dialog>` naming the exact action; nothing is sent unless the user
+  confirms, and a refusal returns an error to the agent. Tools are
+  unregistered when the app unmounts. `public/llms.txt` lists the routes and
+  tools.
+- `packages/mcp-audit`: the homework MCP server v2 (stdio, four tools with
+  annotations) and the ToolLoopAgent with `stopWhen: isStepCount(15)` and
+  `toolApproval: { propose_a11y_patch: 'user-approval' }`, documented in
+  the capstone `AGENTS.md`.
+
+### CI, observability and evidence
+
+- `capstone.yml`: install, typecheck, lint, Vitest (API tests against a
+  MongoDB service), build, Playwright with axe; runs on pushes to `main`
+  and on pull requests that touch the folder.
+- Sentry only when `VITE_SENTRY_DSN` is set: an error boundary with a
+  fallback that reports the render error, and browser tracing for Core Web
+  Vitals; without a DSN nothing is sent and nothing breaks.
+- Live staging needs my Atlas, Pusher, Firebase, R2 and Sentry accounts,
+  shared with H3.10; until I deploy, verification runs on the production
+  build with the local services, and the report says so.

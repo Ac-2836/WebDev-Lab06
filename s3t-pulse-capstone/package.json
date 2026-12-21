@@ -1,0 +1,47 @@
+{
+  "name": "s3t-pulse-capstone",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/mcp-audit"
+  ],
+  "scripts": {
+    "dev": "vite apps/web",
+    "build": "vite build apps/web",
+    "preview": "vite preview apps/web",
+    "api": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env apps/api/src/index.ts",
+    "mcp:audit": "node --experimental-strip-types --no-warnings packages/mcp-audit/src/index.ts",
+    "mcp:http": "node --experimental-strip-types --no-warnings packages/mcp-audit/src/http-index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^29.1.1",
+    "playwright-core": "1.66.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -489,3 +489,93 @@ prompt already says "(first 60000 characters)" when the diff is cut.
 - The INP value is one scripted click, not field INP.
 - The review costs one model call per turn (at most 8) on every push to a
   same-repo PR.
+
+## Capstone: S3T Pulse (slides 40-44)
+
+Branch `capstone/s3t-pulse`, PR #8, folder `s3t-pulse-capstone/`. Measured
+on 2026-12-22 on the production build (`vite preview`, port 5176) with the
+API on 3012 against the Lab 6 MongoDB replica set (database `s3tpulse`),
+soketi, RustFS and the Auth Emulator. Test users were created on the
+emulator for the run; their passwords were generated and not stored.
+
+### Quality gates
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| Vitest | web 59, API 25, mcp-audit 55: all pass |
+| `npm run e2e` (Playwright 1.66.0 + axe 4.14, build) | 15 / 15 |
+| CI `capstone.yml` on PR #8 | green |
+| `scan_env_secrets` on `.` (root MCP server) | 263 files, 0 findings |
+| `audit_wcag_route` on `/`, `/tracker`, `/dossier/x`, `/no-such-page` | 0 violations each |
+| `measure_web_vitals` on `/tracker` | LCP 196 ms, CLS 0.002, click on "Post reaction" 16 ms |
+| `dist/` | no S3 key or secret, Pusher secret or MongoDB URI (`grep -F` on the `.env` values), no `AKIA` |
+
+### Real stack (script in the scratchpad, JSON kept in `evidence/capstone`)
+
+| Check | Result |
+|---|---|
+| Writes without a token / with a forged token (petition, reaction, media sign) | 401 / 401 each |
+| Petition race, same user, 6 parallel POSTs | one 201, five 200 `ALREADY` |
+| Petition race, 10 users in parallel (after the above) | ten 201; `petitionCount` 0 to 11 in MongoDB, 11 signature documents |
+| Two tabs, A signs through the UI | A's button turns "Signed"; B shows the new count from the Pusher delta with no extra API call (B's only API request was the initial `GET /api/reels`) |
+| Reaction with a 64 x 64 PNG made in the browser | `POST /api/media/sign` 38-byte body, then one PUT straight to `localhost:9000`, then `POST /api/reactions` 243 bytes: no image through the API; tab B shows the post and the photo (natural width 64) once, tab A once (own post and its delta merged by `_id`) |
+| HTML uploaded as `image/png` through a signed URL | PUT 200, then `POST /api/reactions` 422 "Uploaded file is not a JPEG, PNG or WebP image"; the object is gone (GET 404) |
+| Reaction pointing at another user's object | 403 |
+| New match inserted in MongoDB | open tracker went from "4 consecutive losses" to "5 consecutive losses" and the table caption to the new matchday through the Change Stream, no reload |
+| WebMCP with an agent stand-in | four tools, `readOnlyHint` true for the two reads; `sign_petition` opened the consent dialog; Deny: rejected, count unchanged; Allow: `SIGNED`, count +1 |
+| WebSockets | one per tab across route changes (after AI Failure 12) |
+| Reels | four 360 x 640 clips, 240 frames over 3.983 s (60.01 fps from the WebM block timecodes); the three in view play muted, the fourth is paused until scrolled to |
+| Console | no errors in any tab |
+
+### axe-core 4.14 (WCAG 2.0-2.2 A + AA and best-practice)
+
+| Width | Route | Light | Dark | Horizontal overflow |
+|---|---|---|---|---|
+| 375 px | `/` | 0 violations, 40 passes | 0 / 40 | 0 |
+| 375 px | `/dossier/:id` | 0 / 40 | 0 / 40 | 0 |
+| 375 px | `/tracker` | 0 / 45 | 0 / 45 | 0 |
+| 1350 px | the same three routes | 0 violations each | 0 each | 0 |
+
+The one "incomplete" item is `video-caption` on the four reels: axe cannot
+tell whether a video has audio. The clips are generated frames with no
+audio track, so captions (WCAG 1.2.2) do not apply.
+
+### Lighthouse 12.8.2 (navigation, fresh profile per run, Chrome 159)
+
+Before the fixes for AI Failures 13 and 14:
+
+| Preset | Run | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |
+|---|---|---|---|---|---|---|---|---|
+| Mobile | 1 | 96 | 100 | 100 | 91 | 2.1 s | 0 | 150 ms |
+| Mobile | 2 | 95 | 100 | 100 | 91 | 2.1 s | 0.106 | 30 ms |
+| Mobile | 3 | 95 | 100 | 100 | 91 | 2.1 s | 0.106 | 40 ms |
+| Desktop | 1-3 | 77 | 100 | 100 | 91 | 0.5 s | 0.628 | 0 ms |
+
+After `84acc37`, `76ad981`, `8101ccf`:
+
+| Preset | Run | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |
+|---|---|---|---|---|---|---|---|---|
+| Mobile | 1 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 30 ms |
+| Mobile | 2 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 30 ms |
+| Mobile | 3 | 98 | 100 | 100 | 100 | 2.1 s | 0 | 30 ms |
+| Desktop | 1 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+| Desktop | 2 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+| Desktop | 3 | 100 | 100 | 100 | 100 | 0.5 s | 0 | 0 ms |
+
+An intermediate set after `84acc37` alone gave desktop CLS 0.053 (3 of 3)
+and one mobile outlier at TBT 710 ms / Performance 81 (first run of that
+set); it is recorded here and not used as a result.
+
+### Deviations and known limits
+
+- **Not deployed.** Live staging needs the student's accounts; all of the
+  above ran locally. Sentry is tested with a mocked SDK only (no DSN).
+- **The capstone CI is `.github/workflows/capstone.yml`** at the repository
+  root, not the slide's nested `ci.yml`: GitHub reads workflows only from
+  the root.
+- **The JS bundle is 605 kB (184 kB gzip)**, over Vite's 500 kB warning;
+  Firebase Auth and pusher-js are most of it. Lighthouse still scores 98 /
+  100, so it was not split.
+- **E2E stubs the API and the Auth Emulator in the browser;** the real
+  stack is covered by the table above, not by CI.

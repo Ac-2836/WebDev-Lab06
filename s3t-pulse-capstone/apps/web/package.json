@@ -1,0 +1,15 @@
+{
+  "name": "@s3t-pulse/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@sentry/react": "^11.29.0",
+    "firebase": "^13.5.0",
+    "pusher-js": "^8.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.8",
+    "zod": "^4.6.7"
+  }
+}

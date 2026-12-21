@@ -1,0 +1,27 @@
+# S3T Pulse
+
+> Lab 6 capstone (UIT S3T, Web Application Development). A verified civic and
+> media hub with two fictional storylines: #JusticeForHimassTanVuu handcam
+> evidence reels with a petition, and the Man Dan FC crisis and streak
+> tracker. All people, teams, scores and evidence are a training case.
+
+## Routes
+
+- `/`: handcam POV reels with the Recoil Telemetry HUD and petition counts
+- `/dossier/:id`: the evidence dossier of one reel
+- `/tracker`: Man Dan FC losing streak, league table and fan reactions
+
+## WebMCP tools (navigator.modelContext)
+
+- `list_reels` (read-only): `{ player?: "himass" | "tanvuu" }`
+- `get_crisis_status` (read-only): `{}`
+- `sign_petition` (write): `{ reelId }` (24 hex characters)
+- `post_fan_reaction` (write): `{ text }` (1-280 characters)
+
+## Agent policy
+
+- Write tools need a signed-in user and run only after the user presses
+  "Allow" in a consent dialog that shows the exact action; "Deny" or Escape
+  returns an error and sends nothing.
+- Input is validated before the dialog opens; unknown fields are refused.
+- Do not ask for or handle passwords; sign-in is the user's own step.
