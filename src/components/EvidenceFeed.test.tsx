@@ -396,8 +396,12 @@ describe('EvidenceFeed offline queue', () => {
 
     render(<EvidenceFeed initialPosts={[existing]} signedIn queue={queue} />);
 
-    await waitFor(() => expect(queuedCards()).toHaveLength(0));
-    expect(alerts().join(' ')).toContain('Uploaded file is not a JPEG, PNG or WebP image');
+    // Wait for the outcome itself: "no queued card" is also true before the
+    // stored item has been read, so it cannot be the signal.
+    await waitFor(() =>
+      expect(alerts().join(' ')).toContain('Uploaded file is not a JPEG, PNG or WebP image')
+    );
+    expect(queuedCards()).toHaveLength(0);
     expect(await queue.list()).toEqual([]);
   });
 

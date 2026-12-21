@@ -171,3 +171,11 @@
 .pendingNote {
   font-style: italic;
 }
+
+/* Text, not colour alone, carries the state (WCAG 1.4.1). */
+.syncBadge {
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-weight: 600;
+}

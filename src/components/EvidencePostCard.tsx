@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Heart, Share2, ShieldCheck } from 'lucide-react';
+import type { QueuedUpload } from '../offline/upload-queue.ts';
 import type { PendingPost, Post } from '../types/post.ts';
 import styles from './Feed.module.css';
 
@@ -105,6 +106,41 @@ export function PendingPostCard({ pending }: PendingPostCardProps) {
         height={450}
       />
       <p>{pending.caption}</p>
+    </article>
+  );
+}
+
+interface QueuedPostCardProps {
+  item: QueuedUpload;
+}
+
+// Saved on this device after the network dropped (slide 36): the badge says
+// it is not published yet; it goes out by itself when the browser is online.
+export function QueuedPostCard({ item }: QueuedPostCardProps) {
+  const headingId = useId();
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  // The object URL is an external resource: made and revoked with the card.
+  useEffect(() => {
+    const url = URL.createObjectURL(item.file);
+    if (imgRef.current) imgRef.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [item.file]);
+
+  return (
+    <article className={`${styles.card} ${styles.pending}`} aria-labelledby={headingId}>
+      <header className={styles.cardHeader}>
+        <h3 id={headingId}>{item.username}</h3>
+        <p className={styles.syncBadge}>Chờ đồng bộ</p>
+      </header>
+      <img
+        ref={imgRef}
+        className={styles.media}
+        alt={item.caption}
+        width={800}
+        height={450}
+      />
+      <p>{item.caption}</p>
     </article>
   );
 }
