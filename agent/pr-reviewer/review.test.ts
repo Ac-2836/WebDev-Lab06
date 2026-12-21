@@ -82,6 +82,21 @@ describe('toFunctionDeclarations', () => {
       },
     ]);
   });
+
+  it('drops the $schema dialect URL the MCP SDK adds', () => {
+    const [declaration] = toFunctionDeclarations([
+      {
+        name: 'measure_web_vitals',
+        inputSchema: {
+          type: 'object',
+          properties: { url: { type: 'string' } },
+          $schema: 'https://json-schema.org/draft/2020-12/schema',
+        },
+        annotations: { readOnlyHint: true },
+      },
+    ]);
+    expect(declaration?.parameters).toEqual({ type: 'object', properties: { url: { type: 'string' } } });
+  });
 });
 
 describe('runReview', () => {
