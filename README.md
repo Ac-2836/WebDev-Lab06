@@ -8,20 +8,70 @@ Student: Nguyễn Trần Khải Hưng (24520614), class MSIS207.R12.CTTT.
 The Himass / TanVuu case and Man Dan FC data used in this repo are a
 fictional training scenario.
 
+## Views
+
+| URL | View |
+|---|---|
+| `/` | #JusticeForHimassTanVuu evidence feed: stories, WCAG post cards, signed upload with progress and an optimistic pending card, live Pusher deltas |
+| `/?view=tracker` | Man Dan FC tracker: losing streak, standing with the second-from-bottom marker and gap to safety, league table, fan reactions, live matchday updates |
+
+## Architecture
+
+```text
+Browser (React 19, Vite build)
+  |  GET /api/v2/posts, /api/v2/mandan/matches     (same origin in production)
+  |  POST /api/v2/media/sign, /api/v2/posts        (Firebase ID token)
+  |  PUT image  ------------------------------->  S3-compatible bucket
+  |                                                (RustFS local, Cloudflare R2)
+  |  WebSocket  <---- Pusher channels `posts`, `mandan`
+  |  errors + Web Vitals  ----> Sentry (only when VITE_SENTRY_DSN is set)
+  v
+Express 5 API (server/)
+  - verifies Firebase ID tokens with firebase-admin (project id only)
+  - signs 120 s presigned PUT URLs; MongoDB stores only the media URL
+  - Mongoose 8 models Post and Match; Change Streams on both
+    -> one Pusher delta per insert (server/realtime/watch-inserts.ts)
+  - serves dist/ when SERVE_CLIENT=true
+MongoDB replica set (local Docker, Atlas in production)
+```
+
+- Client state: the feed and the tracker fetch once, then merge
+  Zod-parsed Pusher deltas by `_id`; streak and standing are derived during
+  render (`src/tracker/standing.ts`).
+- Dev tooling: `mcp-audit-server/` (MCP v2 stdio: `scan_env_secrets`,
+  `audit_wcag_route`, `propose_a11y_patch`) and `agent/` (AI SDK
+  `ToolLoopAgent`, 15 steps, approval before any write). See `AGENTS.md`.
+
 ## Stack
 
 React 19 + TypeScript strict + Zod + Vite, Express 5 + Mongoose 8, Pusher
 protocol, Firebase v10+ modular auth, S3-compatible presigned uploads,
-MCP server v2 (`@modelcontextprotocol/server`), AI SDK `ToolLoopAgent`.
+Sentry (`@sentry/react`, lazy-loaded), MCP server v2
+(`@modelcontextprotocol/server`), AI SDK `ToolLoopAgent`.
 
-## Scripts
+## Run locally
 
 ```bash
-npm install
-npm run dev        # Vite dev server
-npm run typecheck  # tsc --noEmit
-npm run lint       # ESLint
-npm test           # Vitest
+npm ci
+cp .env.example .env    # placeholder values; never commit .env
+# start MongoDB (replica set), soketi and RustFS with the docker commands
+# in .env.example, then:
+firebase emulators:start --only auth --project demo-lab6
+npm run storage:setup   # bucket, public-read policy, CORS (RustFS)
+npm run server          # API on 3002, seeds posts and the Man Dan season
+npm run dev             # client on 5175
+npm run mandan:record -- 0 1   # record the next matchday (live update)
 ```
 
-See `docs/` for rules, task decomposition and verification.
+## Checks
+
+```bash
+npm run typecheck
+npm run lint
+npm test                # Vitest (needs the MongoDB replica set)
+npm run build
+npx playwright test     # e2e against vite preview of the build
+```
+
+Deployment: `docs/DEPLOYMENT.md`. Rules, task decomposition, verification
+and the AI failure audit are in `docs/`.
