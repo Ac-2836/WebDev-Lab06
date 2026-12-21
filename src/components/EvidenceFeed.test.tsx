@@ -192,6 +192,48 @@ describe('EvidenceFeed optimistic publishing', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  // A1: the delta carries the pending card's clientRequestId, so the real
+  // card replaces the local one at once, before the 201 arrives.
+  it('hides the pending card as soon as its own delta arrives', async () => {
+    const post = deferred<Post>();
+    api.createPost.mockReturnValue(post.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn />);
+
+    submitEvidence();
+    await waitFor(() => expect(api.createPost).toHaveBeenCalled());
+    const { clientRequestId } = api.createPost.mock.calls[0]?.[0] as {
+      clientRequestId: string;
+    };
+    const saved = { ...published, clientRequestId };
+    act(() => pusher.handlers.inserted?.(saved));
+
+    expect(pendingCards()).toHaveLength(0);
+    expect(publishedCaptions()).toHaveLength(1);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+
+    await act(async () => post.resolve(saved));
+    expect(publishedCaptions()).toHaveLength(1);
+  });
+
+  it('keeps the pending card for a delta from another request', async () => {
+    const post = deferred<Post>();
+    api.createPost.mockReturnValue(post.promise);
+    render(<EvidenceFeed initialPosts={[existing]} signedIn />);
+
+    submitEvidence();
+    await waitFor(() => expect(api.createPost).toHaveBeenCalled());
+    act(() =>
+      pusher.handlers.inserted?.({
+        ...published,
+        _id: '665f00000000000000000009',
+        clientRequestId: '11111111-2222-4333-8444-555555555555',
+      })
+    );
+    expect(pendingCards()).toHaveLength(1);
+
+    await act(async () => post.resolve(published));
+  });
+
   it('removes the pending card and alerts when the post is rejected', async () => {
     const post = deferred<Post>();
     api.createPost.mockReturnValue(post.promise);
