@@ -43,12 +43,17 @@ export function EvidenceUploadForm({
   const ids = { heading: useId(), caption: useId() };
   const [state, setState] = useState<UploadState>({ status: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
+  // Slide 36, double submit: state disables the button only after React
+  // re-renders (a microtask later), so two clicks in one task would both
+  // pass. A ref blocks the second one at once.
+  const inFlight = useRef(false);
 
   // Abort an upload still running when the form unmounts.
   useEffect(() => () => abortRef.current?.abort(), []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const file = data.get('file');
@@ -74,6 +79,7 @@ export function EvidenceUploadForm({
 
     const controller = new AbortController();
     abortRef.current = controller;
+    inFlight.current = true;
     const previewUrl = URL.createObjectURL(file);
     setState({ status: 'uploading', progress: 0 });
     // One id per publish: the pending card's key and the server's
@@ -121,6 +127,7 @@ export function EvidenceUploadForm({
           })
         );
       } finally {
+        inFlight.current = false;
         URL.revokeObjectURL(previewUrl);
       }
     });
