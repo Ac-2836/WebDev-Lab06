@@ -45,7 +45,12 @@ const systemInstruction = [
   'Then answer in English Markdown, at most 15 lines: regressions first (secrets, accessibility violations, Web Vitals over their limits), then risks you see in the diff, then what a human should check.',
 ].join(' ');
 
-const ai = new GoogleGenAI({ apiKey });
+// The Interactions API answers on v1beta; the SDK's default version
+// reports every model as not found there.
+const ai = new GoogleGenAI({
+  apiKey,
+  apiVersion: process.env.GEMINI_API_VERSION || 'v1beta',
+});
 const createInteraction: CreateInteraction = async (params) => {
   const interaction = await ai.interactions.create({ ...params, stream: false });
   return { id: interaction.id, steps: interaction.steps };
