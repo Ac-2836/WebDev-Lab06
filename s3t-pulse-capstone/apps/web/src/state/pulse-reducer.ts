@@ -4,15 +4,19 @@ export type PulseState = {
   theme: Theme;
   /** Reels this browser has signed, so the button stays "Signed". */
   signedReels: string[];
+  signInOpen: boolean;
 };
 
 export type PulseAction =
   | { type: 'toggle-theme' }
-  | { type: 'petition-signed'; reelId: string };
+  | { type: 'petition-signed'; reelId: string }
+  | { type: 'open-sign-in' }
+  | { type: 'close-sign-in' };
 
 export const INITIAL_PULSE_STATE: PulseState = {
   theme: 'light',
   signedReels: [],
+  signInOpen: false,
 };
 
 export function pulseReducer(
@@ -25,5 +29,9 @@ export function pulseReducer(
     case 'petition-signed':
       if (state.signedReels.includes(action.reelId)) return state;
       return { ...state, signedReels: [...state.signedReels, action.reelId] };
+    case 'open-sign-in':
+      return state.signInOpen ? state : { ...state, signInOpen: true };
+    case 'close-sign-in':
+      return state.signInOpen ? { ...state, signInOpen: false } : state;
   }
 }

@@ -1,13 +1,18 @@
 import { useEffect } from 'react';
+import { signOut } from 'firebase/auth';
 import { NavLink, Outlet } from 'react-router';
+import { AuthDialog } from '../auth/AuthDialog.tsx';
+import { useAuthUser } from '../auth/useAuthUser.ts';
+import { auth } from '../lib/firebase.ts';
 import { usePulseDispatch, usePulseState } from '../state/PulseProvider.tsx';
 import styles from './Layout.module.css';
 
 const MAIN_ID = 'main';
 
 export function Layout() {
-  const { theme } = usePulseState();
+  const { theme, signInOpen } = usePulseState();
   const dispatch = usePulseDispatch();
+  const user = useAuthUser();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -40,7 +45,17 @@ export function Layout() {
         >
           Dark theme
         </button>
+        {user ? (
+          <button type='button' onClick={() => signOut(auth)}>
+            Sign out {user.displayName ?? user.email}
+          </button>
+        ) : (
+          <button type='button' onClick={() => dispatch({ type: 'open-sign-in' })}>
+            Sign in
+          </button>
+        )}
       </header>
+      <AuthDialog open={signInOpen} onClose={() => dispatch({ type: 'close-sign-in' })} />
       <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
         <Outlet />
       </main>

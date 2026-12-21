@@ -1,0 +1,109 @@
+.feed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+}
+
+.reel {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 60vh;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  background: #000;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.hud {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.badge {
+  justify-self: start;
+  margin: 0;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 700;
+  border: 2px solid currentColor;
+}
+
+.NOMINAL {
+  color: var(--ok);
+}
+
+.MARGINAL {
+  color: var(--warn);
+}
+
+.DESYNC {
+  color: var(--danger);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.75rem;
+  margin: 0;
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.evidence {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+}
+
+@container (min-width: 28rem) {
+  .actions {
+    justify-content: space-between;
+  }
+}
+
+.count {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
