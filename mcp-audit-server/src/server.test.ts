@@ -49,6 +49,8 @@ const PAGES: Record<string, string> = {
     '<main><h1>Bảng tin</h1><p>Nội dung</p><button type="button" onclick="this.textContent=\'Đã thích\'">Thích</button></main>',
   '/vitals-slow':
     '<main><h1>Bảng tin</h1><button type="button" onclick="const t=performance.now();while(performance.now()-t<300){}">Chậm</button></main>',
+  '/vitals-disabled':
+    '<main><h1>Bảng tin</h1><form><button type="submit" disabled>Đăng</button></form><button type="button">Thích</button></main>',
   '/vitals-none': '<main><h1>Chỉ có chữ</h1><p>Không có nút.</p></main>',
   '/defects':
     '<main><h2>Không có h1</h2><button type="button"><svg aria-hidden="true"></svg></button><input type="text"></main>',
@@ -229,6 +231,15 @@ describe('dev agent mcp server', () => {
       expect(result.isError).toBe(true);
       expect(out<Vitals>(result).interaction?.durationMs).toBeGreaterThanOrEqual(250);
       expect(textOf(result)).toMatch(/interaction .* over 200 ms/);
+    });
+
+    // Found by the live reviewer run on PR 7: the feed's first button is the
+    // disabled publish button, and clicking it waited 30 s for a timeout.
+    it('clicks the first enabled button, skipping a disabled one', async () => {
+      const result = await call('measure_web_vitals', { url: `${base}/vitals-disabled` });
+
+      expect(result.isError).toBeFalsy();
+      expect(out<Vitals>(result).interaction).toMatchObject({ target: 'Thích' });
     });
 
     it('has no click sample on a page without a button', async () => {
