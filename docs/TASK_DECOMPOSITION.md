@@ -5,9 +5,9 @@ verified commit. Tick a task only after I have verified it.
 
 **Level:** Core = must master and implement myself; Awareness = understand
 for debugging/lookup (Lab 06 3-tier taxonomy, slide 5). **Commit** messages
-are used verbatim. Task IDs: `0.x` setup, `1.x`-`3.x` In-class Sprints 1-3.
-Homework rows (HW 1-3, then the Part 3 bonus and capstone, slides 36-44) are
-added here when the homework starts.
+are used verbatim. Task IDs: `0.x` setup, `1.x`-`3.x` In-class Sprints 1-3,
+`H0.x` homework setup, `H1.x` / `H2.x` / `H3.x` Homework 1-3. The Part 3
+bonus homeworks and capstone (slides 36-44) are not planned yet.
 
 ## In-class Sprints
 
@@ -43,3 +43,53 @@ added here when the homework starts.
 | - [x] 3.9 CI quality gates | Awareness | sprint3 | `.github/workflows/ci.yml`: `npm ci`, typecheck, lint, Vitest with a MongoDB service container, Playwright install + test; green on GitHub | `build(sprint3): add github actions quality gate workflow` | `.github/workflows/ci.yml` |
 | - [x] 3.10 Defense and interview prep | Core | sprint3 | Ex 3.2 + slide 18 phases + slide 28 challenges A-D answered from this repo's code, with file references | `docs(sprint3): add live defense and interview prep notes` | `docs/DEFENSE_PREP.md` |
 | - [x] 3.11 Sprint verification | Core | docs | Full test count; production build checks (console, WebSocket count, `dist/` secret grep, 375 px); MCP planted-defect run over stdio; Playwright MCP snapshot and Chrome DevTools MCP of the feed; Lighthouse and axe | `docs(verify): record in-class sprint verification` | `docs/VERIFICATION.md` (screenshots stay in git-ignored `evidence/`) |
+
+## Homework 0: Setup
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [x] H0.1 Homework spec | Core | docs | Rules sections 7-10, homework WBS; In-class frozen at tag `inclass-submission`; branch-per-homework workflow; Part 3 out of scope | `docs(spec): add homework rules and task decomposition` | `docs/project-rules.md`, `docs/TASK_DECOMPOSITION.md` |
+
+## Homework 1: #JusticeForHimassTanVuu Media Social Platform
+
+Branch `hw1/media-social-platform`.
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [ ] H1.1 Fail test for optimistic publishing | Core | hw1 | Mocked upload API and Pusher: submitting shows a pending card (`aria-busy`, no action buttons) before the POST resolves; on 201 exactly one card with the server `_id`, also when the Pusher event for the same `_id` arrives first or later; a failed sign / PUT / POST removes the pending card and shows `role="alert"`; red before H1.2 | `test(hw1): add fail test for optimistic post publishing` | `src/components/EvidenceFeed.test.tsx` |
+| - [ ] H1.2 Optimistic publishing | Core | hw1 | React 19 `useOptimistic` in the form transition; `createPost` result Zod-parsed and merged with `mergePostDelta`; object URL revoked; form values from `FormData` | `feat(hw1): show optimistic pending post while publishing` | `src/hooks/useSocialFeed.ts`, `src/components/EvidenceUploadForm.tsx`, `PostStream.tsx`, `EvidencePostCard.tsx`, CSS Module |
+| - [ ] H1.3 E2E publish flow | Core | hw1 | Playwright against the build with stubbed sign / PUT / posts routes: pending card then one published card; failure path shows the alert and leaves no pending card | `test(hw1): extend e2e suite with the publish flow` | `tests/e2e/publish.spec.ts` |
+| - [ ] H1.4 HW 1 verification | Core | hw1 | Real services (API, MongoDB, soketi, RustFS, Auth Emulator) on the production build: sign 200 / PUT 200 / POST 201, one card per post across two tabs, rollback when the API is down, 401 paths, Lighthouse and axe at 375 / 1350 px, one WebSocket, `dist/` secret grep | `docs(hw1): record media platform verification` | `docs/VERIFICATION.md` (HW 1 section) |
+
+## Homework 2: Custom Web-Dev MCP Server & QA Agent
+
+Branch `hw2/dev-agent-mcp`.
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [ ] H2.1 Fail test for aria snapshot parser | Core | hw2 | `findAriaViolations(yaml)`: unnamed button / link, unlabelled textbox / combobox / checkbox, no `h1`, more than one `h1`, skipped heading level; a clean snapshot gives none; red before H2.2 | `test(hw2): add fail test for aria snapshot wcag parser` | `mcp-audit-server/src/aria-violations.test.ts` |
+| - [ ] H2.2 Aria snapshot parser | Core | hw2 | Pure function over the `ariaSnapshot()` YAML lines; each finding has rule, role and name | `feat(hw2): add aria snapshot wcag parser` | `mcp-audit-server/src/aria-violations.ts` |
+| - [ ] H2.3 Fail test for a11y patch proposer | Core | hw2 | `proposeA11yPatch(source, file)`: adds `type="button"` to buttons without `type`, leaves compliant code unchanged, returns a unified diff and the list of issues it cannot fix (icon button without label, clickable `<div>`); red before H2.4 | `test(hw2): add fail test for a11y patch proposer` | `mcp-audit-server/src/a11y-patch.test.ts` |
+| - [ ] H2.4 A11y patch proposer | Core | hw2 | Reuses the In-class JSX scanner; minimal in-repo unified diff (no new dependency) | `feat(hw2): add unified diff a11y patch proposer` | `mcp-audit-server/src/a11y-patch.ts` |
+| - [ ] H2.5 Fail test for three-tool MCP server | Core | hw2 | In-memory client: exactly `scan_env_secrets`, `audit_wcag_route`, `propose_a11y_patch` with the section 9 annotations; route audit against a local HTTP fixture finds the planted defects; a host outside the allowlist and a file outside the root give `isError: true`; the patch tool writes the file and returns the diff; red before H2.6 | `test(hw2): add fail test for three-tool dev agent mcp server` | `mcp-audit-server/src/server.test.ts` |
+| - [ ] H2.6 Three-tool MCP server | Core | hw2 | `registerTool` with annotations, Zod schemas, `structuredContent`; headless Chromium from `@playwright/test`, closed in `finally`; stdio, stderr logs | `feat(hw2): expose three dev-agent tools over mcp stdio` | `mcp-audit-server/src/server.ts`, `mcp-audit-server/src/index.ts` |
+| - [ ] H2.7 Fail test for three-tool QA agent | Core | hw2 | Mock model: stops at 15 steps; `propose_a11y_patch` surfaces as an approval request and the file is unchanged; the two read-only tools run without approval; red before H2.8 | `test(hw2): add fail test for three-tool qa agent approval gate` | `agent/qa-agent.test.ts` |
+| - [ ] H2.8 Three-tool QA agent | Core | hw2 | Same tool names as the server; `toolApproval: { propose_a11y_patch: 'user-approval' }`; `stopWhen: isStepCount(15)` | `feat(hw2): bind qa agent to the three dev-agent tools` | `agent/qa-agent.ts`, `agent/tools.ts` |
+| - [ ] H2.9 HW 2 docs and verification | Core | hw2 | `AGENTS.md` tool section; stdio run with the official client against the running production build and a planted-defect fixture; repo self-scan clean | `docs(hw2): document dev-agent tools and record verification` | `AGENTS.md`, `docs/VERIFICATION.md` (HW 2 section) |
+
+## Homework 3: Man Dan FC Streak Tracker, CI/CD & Observability
+
+Branch `hw3/streak-tracker-deploy`.
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [ ] H3.1 Fail test for streak and standings | Core | hw3 | `computeLosingStreak(matches)` (current and longest; draw or win ends it; any input order; empty season 0) and `computeStanding(table, team)` (position, change since the previous matchday, second-from-bottom flag, gap to safety; ties by goal difference, goals, name); red before H3.2 | `test(hw3): add fail test for losing streak and relegation standing` | `src/tracker/standing.test.ts` |
+| - [ ] H3.2 Streak and standings | Core | hw3 | Pure functions; Zod `MatchSchema` + `z.infer` type | `feat(hw3): derive losing streak and relegation standing` | `src/tracker/standing.ts`, `src/types/match.ts` |
+| - [ ] H3.3 Fail test for matches API | Awareness | hw3 | `GET /api/v2/mandan/matches` newest first, lean, schema-valid; no public write route; red before H3.4 | `test(hw3): add fail test for man dan fc matches api` | `server/mandan/matches-api.test.ts` |
+| - [ ] H3.4 Match model, API and broadcast | Awareness | hw3 | Mongoose 8 model with `{ date: -1 }` index; idempotent seed; `npm run mandan:record`; Change Stream -> Pusher `mandan` / `recorded` | `feat(hw3): add match model, matches api and change stream broadcast` | `server/mandan/*`, `server/index.ts`, `package.json` script |
+| - [ ] H3.5 Fail test for tracker view | Core | hw3 | Renders streak, table with `caption` and `scope` headers, relegation marker as text (not colour only), reactions; a `recorded` event updates the streak without a refetch; red before H3.6 | `test(hw3): add fail test for man dan fc tracker view` | `src/tracker/TrackerView.test.tsx` |
+| - [ ] H3.6 Tracker view | Core | hw3 | `/?view=tracker` with fallback to the feed; fetch with `AbortController` and `response.ok`; one Pusher subscription with cleanup; values derived during render; WCAG 2.2 AA, 375 px | `feat(hw3): add man dan fc tracker view with live matchday updates` | `src/tracker/*`, `src/App.tsx`, CSS Module |
+| - [ ] H3.7 E2E streak edges | Core | hw3 | Playwright with a stubbed API: active streak, streak ended by a draw, second-from-bottom marker, button names, table headers and 375 px as in the feed suite (the live event is covered by H3.5) | `test(hw3): add playwright streak-edge e2e for the tracker` | `tests/e2e/tracker.spec.ts` |
+| - [ ] H3.8 Sentry observability | Awareness | hw3 | `@sentry/react` (new dependency); init only with `VITE_SENTRY_DSN`; `browserTracingIntegration()`; own API origin as propagation target; error boundary with accessible fallback; no request to Sentry without a DSN | `feat(hw3): add sentry error and web vitals observability` | `src/lib/observability.ts`, `src/main.tsx`, `.env.example` |
+| - [ ] H3.9 Deployment guide | Core | hw3 | Render + Atlas + Pusher + Firebase + R2 + Sentry, step by step; every variable in `.env.example`; README architecture section | `docs(hw3): add render deployment guide and architecture readme` | `docs/DEPLOYMENT.md`, `README.md`, `.env.example` |
+| - [ ] H3.10 Production verification and post-mortem | Core | hw3 | On the URL I deploy: section 10 checklist; HW 3 post-mortem | `docs(hw3): record production verification and post-mortem` | `docs/VERIFICATION.md`, `docs/AI_FAILURE_AUDIT.md` |

@@ -1,6 +1,6 @@
 # project-rules.md
 
-My working contract with AI for Lab 06 (In-class sprints and homeworks, one repo). The AI must read and follow this file in full before starting any task. Sections 1-4 are my standing way of working with AI (copied from the master rules); section 5 holds the Lab 06 global rules; section 6 holds the rules specific to the In-class sprints; sections 7-10 (homework rules) are added when the homework starts.
+My working contract with AI for Lab 06 (In-class sprints and homeworks, one repo). The AI must read and follow this file in full before starting any task. Sections 1-4 are my standing way of working with AI (copied from the master rules); section 5 holds the Lab 06 global rules; section 6 holds the rules specific to the In-class sprints; sections 7-10 hold the homework rules.
 
 ---
 
@@ -384,3 +384,190 @@ the source. Commit scope is the sprint (`sprint1`, `sprint2`, `sprint3`).
 - Checkpoint: a planted secret and a planted unlabelled button are
   detected with `isError: true`; the agent stops at 15 steps; `applyPatch`
   never runs without approval; local CI scripts all pass.
+
+---
+
+## 7. Homework Common Rules (apply to sections 8-10)
+
+Source: slides 19-21 (specs), 30-32 (code contracts, titled "Homework
+4/5/6" but they belong to HW 1-3) and 33 (rubric). Part 3 (bonus
+homeworks and the S3T Pulse capstone, slides 36-44) is out of scope until
+I say otherwise.
+
+- Same repo as the In-class sprints; the submitted In-class state is frozen
+  at tag `inclass-submission`.
+- Branch workflow: one branch per homework (`hw1/media-social-platform`,
+  `hw2/dev-agent-mcp`, `hw3/streak-tracker-deploy`), each cut from `main`
+  after the previous homework is merged. Each homework ends in one pull
+  request, merged with a merge commit (no squash, no rebase) so every
+  atomic commit stays in `main`. CI must be green and the verification
+  task done before the pull request is opened for review. I review and
+  merge every pull request; the AI never merges its own.
+- Commit scope is the homework id (`hw1`, `hw2`, `hw3`). The slides mandate
+  no exact homework commit messages; `TASK_DECOMPOSITION.md` is the source.
+- Each view has its own URL so it can be submitted and audited on its own:
+  the feed is `/`, the HW 3 tracker is `/?view=tracker`; an unknown value
+  falls back to the feed.
+- Homework code may change In-class modules only when a WBS task says so
+  and why.
+- New dependencies only when a WBS task names them (HW 3: `@sentry/react`).
+  Before using any API from a slide, check that it exists in the installed
+  version (`npm view`, the package's own types); slides have named removed
+  APIs before (`page.accessibility.snapshot()`).
+- The contract-first loop of section 5 applies: logic gets a test committed
+  red (missing module, then assertion-level against a throwaway stub, with
+  `tsc --noEmit` run against the stub too) before the implementation.
+- Every homework logs its own AI defects in `docs/AI_FAILURE_AUDIT.md`,
+  continuing the shared numbering and naming the homework in the title,
+  e.g. `## AI Failure 06 (HW 1): ...`. HW 3 adds the post-mortem.
+- Himass / TanVuu and Man Dan FC data are fictional training cases; the UI
+  says so.
+
+### Deployment (HW 3; the same build serves the HW 1 and HW 2 demos)
+
+- One Render web service runs Express and serves the built client from
+  `dist/` (`SERVE_CLIENT`, same origin). Production services: MongoDB Atlas
+  (replica set, so Change Streams work), Pusher Channels, a real Firebase
+  project with the Render domain in its authorized domains, Cloudflare R2
+  (bucket CORS for the Render origin, public bucket URL as
+  `CDN_BASE_URL`) and Sentry.
+- I create every account and enter every secret in the Render dashboard
+  myself. Secrets (`MONGODB_URI`, `PUSHER_SECRET`, `S3_SECRET_ACCESS_KEY`)
+  live only there; the repo holds `.env.example` with placeholders.
+  Firebase web config and the Sentry DSN are public by design and are
+  build-time `VITE_*` variables.
+- `firebase-admin` verifies ID tokens with the project id only, so no
+  service-account key is needed anywhere.
+- Express sets `trust proxy` behind Render.
+
+---
+
+## 8. HW 1 Rules: #JusticeForHimassTanVuu Media Social Platform
+
+Source: slide 19 (spec) and slide 30 (code contract).
+
+### Scope
+
+Most of slide 19 is already built by Sprints 1-2 (feed, stories, card
+toggles, signed upload with progress, token guard, Pusher delta sync).
+HW 1 adds what is missing and verifies the whole platform:
+
+- Optimistic publishing (slide 19 "dynamic optimistic updates"): while a
+  post is being published, a pending card is shown at the top of the feed
+  at once, built from the local file (`URL.createObjectURL`, revoked when
+  the card goes) and the caption. React 19 `useOptimistic` inside the
+  form's transition holds it, so it disappears by itself when the action
+  ends.
+- The `201` body of `POST /api/v2/posts` is Zod-parsed and merged into the
+  feed through `mergePostDelta`, the same function as the Pusher event, so
+  the post shows exactly once whichever of the two arrives first.
+- A failed sign, PUT or POST removes the pending card and shows the error
+  in the existing `role="alert"` region; nothing is left half-published.
+- The pending card is marked `aria-busy="true"`, labelled as pending, and
+  has no Like / Verify / Share buttons (there is nothing to act on yet).
+- Form values are read with native `FormData` from the `<form>` element.
+
+### Slide 30 decisions
+
+| Slide 30 says | Decision | Why |
+|---|---|---|
+| Cloudinary signature, `ttl: 3600` | Keep the S3 presigned PUT (RustFS locally, R2 in production), `expiresIn: 120` | Slide 19 allows R2 / S3 or Cloudinary; no extra account; 120 s is the stricter TTL and still covers a 5 MiB upload |
+| `export default router`, `React.FC` | Named exports, typed function components | Section 3 conventions |
+| Verify button text "Verify Evidence" | Existing Vietnamese labels with `aria-pressed` | Same contract (toggle state exposed), UI language of the feed |
+
+### Hard constraints
+
+- Stable `_id` keys, `aria-pressed` toggles, 44 px targets, WCAG 2.2 AA,
+  375 px with zero horizontal scroll, zero console warnings, one WebSocket
+  per page load, no storage secret in `dist/`.
+
+---
+
+## 9. HW 2 Rules: Custom Web-Dev MCP Server & QA Agent
+
+Source: slide 20 (spec) and slide 31 (code contract).
+
+### Scope
+
+The In-class `mcp-audit-server/` (slide 31 calls it `mcp-dev-agent/`)
+becomes the three-tool dev-agent server. It exposes exactly these tools;
+the In-class `check_env_leaks` is renamed and `audit_wcag_buttons` leaves
+the server (its scanner feeds `propose_a11y_patch`):
+
+| Tool | Annotations | Does |
+|---|---|---|
+| `scan_env_secrets({ dir })` | `readOnlyHint: true` | The In-class secret scanner over `.env`, config and source files; never echoes a value |
+| `audit_wcag_route({ url })` | `readOnlyHint: true` | Opens the URL in headless Chromium, takes `locator('body').ariaSnapshot()` and reports unnamed buttons and links, unlabelled form fields, a missing or repeated `h1` and skipped heading levels |
+| `propose_a11y_patch({ file })` | `readOnlyHint: false`, `destructiveHint: false` | Fixes what can be fixed mechanically in one JSX/TSX file (`<button>` without `type` gets `type="button"`), writes the file and returns a unified diff; issues that need a human (icon button without a label, clickable `<div>`) are listed, not guessed |
+
+- `page.accessibility.snapshot()` from slide 31 was removed from
+  Playwright; `ariaSnapshot()` (YAML) is parsed instead by a pure function.
+- `audit_wcag_route` accepts only `http(s)` URLs whose host is `localhost`
+  or `127.0.0.1` unless `AUDIT_ALLOWED_HOSTS` lists more, so the tool
+  cannot be used to fetch arbitrary sites; the browser is closed in
+  `finally`.
+- `propose_a11y_patch` only writes inside the project root.
+- Every tool keeps the In-class contract: Zod input and output schemas,
+  `structuredContent` plus a text copy, `isError: true` for findings and
+  expected failures, stdio transport, logs on stderr only.
+
+### Agent safety
+
+- `agent/qa-agent.ts` binds the same three operations under the same
+  names, `stopWhen: isStepCount(15)` and
+  `toolApproval: { propose_a11y_patch: 'user-approval' }`: no file changes
+  without a human approving that call. Read-only tools run without
+  approval.
+- `AGENTS.md` lists the three tools, their annotations and the approval
+  rule.
+
+---
+
+## 10. HW 3 Rules: Man Dan FC Streak Tracker, CI/CD & Observability
+
+Source: slide 21 (spec) and slide 32 (code contract).
+
+### Scope
+
+- Tracker view at `/?view=tracker` (fictional league data): current
+  consecutive losing streak and the longest one, the league table with Man
+  Dan FC's position, its change since the previous matchday, the
+  second-from-bottom (relegation) marker and the points gap to safety, and
+  post-match fan reaction stories.
+- Data: a `Match` collection (date, opponent, goals, the table after that
+  matchday, fan reactions), seeded on start like the posts.
+  `GET /api/v2/mandan/matches` returns them newest first. A new match
+  document (inserted by `npm run mandan:record`, not by a public route)
+  reaches open pages through a Change Stream and Pusher channel `mandan`,
+  merged by `_id` like the feed.
+- Streak and table values are pure functions computed during render, never
+  stored: a draw or a win ends a losing streak; matches are ordered by date
+  whatever the input order; an empty season has streak 0; the table is
+  sorted by points, goal difference, goals scored, then name.
+- Vitest covers the streak edges; Playwright covers them in the browser
+  with a stubbed API (slide 32 "streak-edge assertions").
+
+### CI and observability
+
+- `.github/workflows/ci.yml` (from Sprint 3) runs typecheck, lint, Vitest
+  and Playwright on every push to `main` and every pull request. Slide 32
+  pins Node 20; the repo needs Node 22 (`--experimental-strip-types`), so
+  CI stays on 22.
+- `src/lib/observability.ts`: `@sentry/react` with
+  `browserTracingIntegration()`, initialised only when `VITE_SENTRY_DSN` is
+  set (local and CI runs send nothing); `tracePropagationTargets` is the
+  app's own API origin, not the slide's example domain. Core Web Vitals
+  (LCP, INP, CLS) come from the tracing integration; the app is wrapped in
+  a Sentry error boundary with an accessible fallback.
+
+### Production checklist
+
+- Deployed URL (Render, section 7) with the feed and the tracker.
+- Lighthouse Accessibility at least 95 on the deployed URL (target 100),
+  axe clean, 375 px with no horizontal scroll, one WebSocket per page.
+- 401 for missing or forged tokens on the deployed API; signed upload
+  works against R2.
+- A test error and the Web Vitals of a real page load appear in Sentry.
+- No secret in git history; `.env.example` lists every variable; README
+  describes the architecture.
+- `docs/AI_FAILURE_AUDIT.md` with the HW 3 post-mortem.
