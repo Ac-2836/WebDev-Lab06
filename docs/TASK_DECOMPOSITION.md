@@ -1,7 +1,7 @@
 # TASK_DECOMPOSITION.md: Lab 06
 
 Work Breakdown Structure. One row = one atomic subtask = one AI prompt = one
-verified commit. Tick a task only after I have verified it.
+verified commit. Tick a task only after it is verified and I have approved it.
 
 **Level:** Core = must master and implement myself; Awareness = understand
 for debugging/lookup (Lab 06 3-tier taxonomy, slide 5). **Commit** messages
@@ -56,10 +56,10 @@ Branch `hw1/media-social-platform`.
 
 | Task | Level | Scope | Constraint | Commit | Deliverables |
 |---|---|---|---|---|---|
-| - [ ] H1.1 Fail test for optimistic publishing | Core | hw1 | Mocked upload API and Pusher: submitting shows a pending card (`aria-busy`, no action buttons) before the POST resolves; on 201 exactly one card with the server `_id`, also when the Pusher event for the same `_id` arrives first or later; a failed sign / PUT / POST removes the pending card and shows `role="alert"`; red before H1.2 | `test(hw1): add fail test for optimistic post publishing` | `src/components/EvidenceFeed.test.tsx` |
-| - [ ] H1.2 Optimistic publishing | Core | hw1 | React 19 `useOptimistic` in the form transition; `createPost` result Zod-parsed and merged with `mergePostDelta`; object URL revoked; form values from `FormData` | `feat(hw1): show optimistic pending post while publishing` | `src/hooks/useSocialFeed.ts`, `src/components/EvidenceUploadForm.tsx`, `PostStream.tsx`, `EvidencePostCard.tsx`, CSS Module |
-| - [ ] H1.3 E2E publish flow | Core | hw1 | Playwright against the build with stubbed sign / PUT / posts routes: pending card then one published card; failure path shows the alert and leaves no pending card | `test(hw1): extend e2e suite with the publish flow` | `tests/e2e/publish.spec.ts` |
-| - [ ] H1.4 HW 1 verification | Core | hw1 | Real services (API, MongoDB, soketi, RustFS, Auth Emulator) on the production build: sign 200 / PUT 200 / POST 201, one card per post across two tabs, rollback when the API is down, 401 paths, Lighthouse and axe at 375 / 1350 px, one WebSocket, `dist/` secret grep | `docs(hw1): record media platform verification` | `docs/VERIFICATION.md` (HW 1 section) |
+| - [x] H1.1 Fail test for optimistic publishing | Core | hw1 | Mocked upload API and Pusher: submitting shows a pending card (`aria-busy`, no action buttons) before the POST resolves; on 201 exactly one card with the server `_id`, also when the Pusher event for the same `_id` arrives first or later; a failed sign / PUT / POST removes the pending card and shows `role="alert"`; red before H1.2 | `test(hw1): add fail test for optimistic post publishing` | `src/components/EvidenceFeed.test.tsx` |
+| - [x] H1.2 Optimistic publishing | Core | hw1 | React 19 `useOptimistic` in the form transition; `createPost` result Zod-parsed and merged with `mergePostDelta`; object URL revoked; form values from `FormData` | `feat(hw1): show optimistic pending post while publishing` | `src/hooks/useSocialFeed.ts`, `src/components/EvidenceUploadForm.tsx`, `PostStream.tsx`, `EvidencePostCard.tsx`, CSS Module |
+| - [x] H1.3 E2E publish flow | Core | hw1 | Playwright against the build with stubbed sign / PUT / posts routes: pending card then one published card; failure path shows the alert and leaves no pending card | `test(hw1): extend e2e suite with the publish flow` | `tests/e2e/publish.spec.ts` |
+| - [x] H1.4 HW 1 verification | Core | hw1 | Real services (API, MongoDB, soketi, RustFS, Auth Emulator) on the production build: sign 200 / PUT 200 / POST 201, one card per post across two tabs, rollback when the API is down, 401 paths, Lighthouse and axe at 375 / 1350 px, one WebSocket, `dist/` secret grep | `docs(hw1): record media platform verification` | `docs/VERIFICATION.md` (HW 1 section) |
 
 ## Homework 2: Custom Web-Dev MCP Server & QA Agent
 
