@@ -391,8 +391,8 @@ the source. Commit scope is the sprint (`sprint1`, `sprint2`, `sprint3`).
 
 Source: slides 19-21 (specs), 30-32 (code contracts, titled "Homework
 4/5/6" but they belong to HW 1-3) and 33 (rubric). Part 3 (bonus
-homeworks and the S3T Pulse capstone, slides 36-44) is out of scope until
-I say otherwise.
+homeworks and the S3T Pulse capstone, slides 36-44) has its own rules in
+section 11.
 
 - Same repo as the In-class sprints; the submitted In-class state is frozen
   at tag `inclass-submission`.
@@ -559,7 +559,9 @@ Source: slide 21 (spec) and slide 32 (code contract).
   set (local and CI runs send nothing); `tracePropagationTargets` is the
   app's own API origin, not the slide's example domain. Core Web Vitals
   (LCP, INP, CLS) come from the tracing integration; the app is wrapped in
-  a Sentry error boundary with an accessible fallback.
+  an error boundary with an accessible fallback (`CrashBoundary`); its
+  errors reach Sentry through React 19 `createRoot` `onCaughtError` /
+  `onUncaughtError`, and the SDK loads lazily only with a DSN.
 
 ### Production checklist
 
@@ -572,3 +574,56 @@ Source: slide 21 (spec) and slide 32 (code contract).
 - No secret in git history; `.env.example` lists every variable; README
   describes the architecture.
 - `docs/AI_FAILURE_AUDIT.md` with the HW 3 post-mortem.
+
+---
+
+## 11. Part 3 Rules: Bonus Homeworks and Capstone
+
+Source: slides 36-39 (bonus homeworks A1-A4), 40-44 (S3T Pulse capstone and
+rubric). Submitted together with the homework.
+
+### Common rules
+
+- Same repository and the same process as sections 7-10: one branch and one
+  pull request per bonus, contract first, red-then-green, I approve, then
+  the AI merges with a merge commit and ticks the rows.
+- Order: A4 (hardening), A1 (concurrency), A2 (polyglot database), A3
+  (remote MCP reviewer), then the capstone. Each one is planned in
+  `docs/TASK_DECOMPOSITION.md` only when it starts.
+- The capstone lives in `s3t-pulse-capstone/` in this repository (slide 43
+  tree), with its own CI job; the homework code at the root stays as
+  submitted.
+- A slide item that does not apply to this app is not faked: the PR says
+  why, with a measurement where one exists.
+- Commit scopes: `a1`-`a4`, `capstone`.
+
+### A4: Security, magic-byte sniffing and INP hardening (slide 39)
+
+- **Magic bytes on presigned uploads.** The evidence image goes straight
+  to the bucket, so the server checks it when the post is created:
+  `POST /api/v2/posts` reads the first 12 bytes of the object (ranged
+  GET, never the whole file) and requires a JPEG, PNG or WebP signature
+  that matches the stored content type. Otherwise the object is deleted and
+  the answer is 422. A missing object is 422; a `mediaUrl` outside the
+  poster's own `evidence/<uid>/` prefix is 403. Avatar uploads (multer)
+  already sniff the buffer.
+- **HTTP headers on every response:** `X-Content-Type-Options: nosniff`,
+  `Strict-Transport-Security: max-age=63072000; includeSubDomains;
+  preload`, `Referrer-Policy: strict-origin-when-cross-origin`, and a
+  Content-Security-Policy with `default-src 'self'`, no inline script,
+  `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`.
+  `connect-src` and `img-src` are built from the environment (Pusher or
+  soketi, Firebase Auth or its emulator, the S3 endpoint, the media CDN,
+  the Sentry DSN host), so local and production get the same policy shape.
+  No new dependency (no `helmet`) for a few headers.
+- **CORS allowlist:** `CLIENT_ORIGIN` may list several origins
+  (comma-separated); any other origin gets no
+  `Access-Control-Allow-Origin`.
+- **INP.** The app streams no AI tokens; the only frequent update is the
+  upload progress, which XHR already limits to about one event per 50 ms.
+  No batching code is added; INP is measured on real interactions and
+  recorded instead.
+- **WCAG 2.2 AA:** axe clean in light and dark colour schemes (contrast at
+  least 4.5:1), a visible `:focus-visible` ring on every control,
+  44 x 44 px targets, and no keyboard trap (Tab reaches every control, the
+  dialog closes with Escape and returns focus).

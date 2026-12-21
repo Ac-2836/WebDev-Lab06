@@ -4,11 +4,13 @@ import express, {
   type Router,
 } from 'express';
 import { ZodError } from 'zod';
+import { type CspSources, securityHeaders } from './security-headers.ts';
 
 interface AppOptions {
   clientOrigin: string;
   routers?: Router[];
   staticDir?: string;
+  csp?: CspSources;
 }
 
 interface HttpError {
@@ -32,11 +34,19 @@ const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
 };
 
 // staticDir: the Vite build, served from the same origin in production.
-export function createApp({ clientOrigin, routers = [], staticDir }: AppOptions) {
+export function createApp({
+  clientOrigin,
+  routers = [],
+  staticDir,
+  csp = { connectSrc: [], imgSrc: [] },
+}: AppOptions) {
   const app = express();
   // Behind a hosting proxy: req.ip is the client, not the load balancer.
   app.set('trust proxy', 1);
-  app.use(cors({ origin: clientOrigin }));
+  // An origin outside the comma-separated allowlist gets no CORS header.
+  const allowed = clientOrigin.split(',').map((origin) => origin.trim());
+  app.use(securityHeaders(csp));
+  app.use(cors({ origin: allowed }));
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (_req, res) => {

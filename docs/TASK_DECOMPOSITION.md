@@ -6,8 +6,9 @@ verified commit. Tick a task only after it is verified and I have approved it.
 **Level:** Core = must master and implement myself; Awareness = understand
 for debugging/lookup (Lab 06 3-tier taxonomy, slide 5). **Commit** messages
 are used verbatim. Task IDs: `0.x` setup, `1.x`-`3.x` In-class Sprints 1-3,
-`H0.x` homework setup, `H1.x` / `H2.x` / `H3.x` Homework 1-3. The Part 3
-bonus homeworks and capstone (slides 36-44) are not planned yet.
+`H0.x` homework setup, `H1.x` / `H2.x` / `H3.x` Homework 1-3, `A1.x`-`A4.x`
+Part 3 bonus homeworks (each planned when it starts; order A4, A1, A2, A3,
+then the capstone).
 
 ## In-class Sprints
 
@@ -93,3 +94,15 @@ Branch `hw3/streak-tracker-deploy`.
 | - [x] H3.8 Sentry observability | Awareness | hw3 | `@sentry/react` (new dependency); init only with `VITE_SENTRY_DSN`; `browserTracingIntegration()`; own API origin as propagation target; error boundary with accessible fallback; no request to Sentry without a DSN | `feat(hw3): add sentry error and web vitals observability` | `src/lib/observability.ts`, `src/main.tsx`, `.env.example` |
 | - [x] H3.9 Deployment guide | Core | hw3 | Render + Atlas + Pusher + Firebase + R2 + Sentry, step by step; every variable in `.env.example`; README architecture section | `docs(hw3): add render deployment guide and architecture readme` | `docs/DEPLOYMENT.md`, `README.md`, `.env.example` |
 | - [ ] H3.10 Production verification and post-mortem | Core | hw3 | On the URL I deploy: section 10 checklist; HW 3 post-mortem | `docs(hw3): record production verification and post-mortem` | `docs/VERIFICATION.md`, `docs/AI_FAILURE_AUDIT.md` |
+
+## Bonus A4: Security, Magic-Byte Sniffing & INP Hardening
+
+Branch `a4/hardening`. Rules: `docs/project-rules.md` section 11.
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [ ] A4.1 Fail test for security headers | Core | a4 | API and static responses carry nosniff, HSTS, Referrer-Policy and the CSP built from the given sources; CORS echoes only allowlisted origins; red before A4.2 | `test(a4): add fail test for security headers and cors allowlist` | `server/security-headers.test.ts` |
+| - [ ] A4.2 Security headers and CORS allowlist | Core | a4 | Small middleware, no `helmet`; CSP sources from env; the production build loads with zero CSP violations | `feat(a4): add csp, hsts and nosniff headers with a cors allowlist` | `server/security-headers.ts`, `server/app.ts`, `server/index.ts` |
+| - [ ] A4.3 Fail test for upload sniffing | Core | a4 | `POST /api/v2/posts`: 422 and the object deleted for a spoofed signature or a type mismatch, 422 for a missing object, 403 outside `evidence/<uid>/`, 201 for a real image; only the first 12 bytes read; red before A4.4 | `test(a4): add fail test for magic-byte check on presigned uploads` | `server/posts/posts-api.test.ts` |
+| - [ ] A4.4 Magic-byte check on presigned uploads | Core | a4 | Ranged GET of 12 bytes, `detectImageType` reused, delete on mismatch | `feat(a4): sniff presigned uploads before creating a post` | `server/media/storage.ts`, `server/posts/routes.ts`, `server/index.ts` |
+| - [ ] A4.5 WCAG 2.2 and INP evidence | Core | a4 | axe in light and dark, focus ring, keyboard walk with Escape, INP of real interactions; fixes only where something fails | `docs(a4): record wcag 2.2 and inp hardening evidence` | `docs/VERIFICATION.md` |

@@ -12,6 +12,7 @@ import { createStorage, storageConfigFromEnv } from './media/storage.ts';
 import { watchPosts } from './posts/change-stream.ts';
 import { createPostsRouter } from './posts/routes.ts';
 import { seedPosts } from './posts/seed.ts';
+import { cspSourcesFromEnv } from './security-headers.ts';
 
 const { PORT, CLIENT_ORIGIN, MONGODB_URI } = process.env;
 if (!PORT || !CLIENT_ORIGIN) {
@@ -24,7 +25,8 @@ initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
 await connectMongo(MONGODB_URI);
 const storageConfig = storageConfigFromEnv();
 const storage = createStorage(storageConfig);
-await seedPosts(CLIENT_ORIGIN);
+// Seed images are served by the first (primary) client origin.
+await seedPosts(CLIENT_ORIGIN.split(',')[0]?.trim() ?? CLIENT_ORIGIN);
 await seedMatches();
 
 const pusher = new Pusher({
@@ -50,10 +52,11 @@ const staticDir =
 
 const app = createApp({
   clientOrigin: CLIENT_ORIGIN,
+  csp: cspSourcesFromEnv(),
   routers: [
     createMediaRouter({ storage }),
     createAvatarRouter({ storage }),
-    createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl }),
+    createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl, media: storage }),
     createMandanRouter(),
   ],
   staticDir,

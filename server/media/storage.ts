@@ -1,4 +1,9 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export const SIGN_TTL_SECONDS = 120;
@@ -58,6 +63,37 @@ export function createStorage(config: StorageConfig) {
           ContentType: mimeType,
         })
       );
+    },
+
+    /**
+     * First `bytes` bytes of an object (ranged GET, never the whole file)
+     * and its stored content type; null when the object does not exist.
+     */
+    async readHead(
+      key: string,
+      bytes: number
+    ): Promise<{ head: Uint8Array; contentType?: string } | null> {
+      try {
+        const res = await client.send(
+          new GetObjectCommand({
+            Bucket: config.bucket,
+            Key: key,
+            Range: `bytes=0-${bytes - 1}`,
+          })
+        );
+        const head = (await res.Body?.transformToByteArray()) ?? new Uint8Array();
+        return { head, contentType: res.ContentType };
+      } catch (err) {
+        const name = (err as { name?: string }).name;
+        if (name === 'NoSuchKey') return null;
+        // A range on an empty object: there are no bytes to sniff.
+        if (name === 'InvalidRange') return { head: new Uint8Array() };
+        throw err;
+      }
+    },
+
+    async remove(key: string) {
+      await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
     },
 
     publicUrl(key: string): string {

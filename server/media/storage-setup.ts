@@ -59,7 +59,7 @@ await client.send(
     CORSConfiguration: {
       CORSRules: [
         {
-          AllowedOrigins: [origin],
+          AllowedOrigins: origin.split(',').map((o) => o.trim()),
           AllowedMethods: ['PUT', 'GET'],
           AllowedHeaders: ['content-type'],
           MaxAgeSeconds: 3000,

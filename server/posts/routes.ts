@@ -5,16 +5,21 @@ import {
   requireUser,
   type VerifyToken,
 } from '../middleware/verify-firebase-token.ts';
+import { detectImageType } from '../media/magic-bytes.ts';
+import type { Storage } from '../media/storage.ts';
 import { Post } from './model.ts';
 
 export const FEED_LIMIT = 20;
+// Longest signature checked: RIFF <size> WEBP.
+const SNIFF_BYTES = 12;
 
 interface PostsRouterDeps {
   verifyToken?: VerifyToken;
   cdnBaseUrl: string;
+  media: Pick<Storage, 'readHead' | 'remove'>;
 }
 
-export function createPostsRouter({ verifyToken, cdnBaseUrl }: PostsRouterDeps) {
+export function createPostsRouter({ verifyToken, cdnBaseUrl, media }: PostsRouterDeps) {
   const router = Router();
   const verifyFirebaseToken = createTokenGuard(verifyToken);
   // The trailing slash stops look-alike hosts such as `${cdn}-evil/...`.
@@ -42,6 +47,25 @@ export function createPostsRouter({ verifyToken, cdnBaseUrl }: PostsRouterDeps) 
   router.post('/api/v2/posts', verifyFirebaseToken, async (req, res) => {
     const { caption, mediaUrl } = CreatePostSchema.parse(req.body);
     const user = requireUser(req.user);
+
+    // Slide 39: the file went straight to the bucket, so sniff it here.
+    const key = mediaUrl.slice(cdnPrefix.length);
+    if (!key.startsWith(`evidence/${user.uid}/`)) {
+      res.status(403).json({ error: 'mediaUrl must be one of your own uploads' });
+      return;
+    }
+    const object = await media.readHead(key, SNIFF_BYTES);
+    if (!object) {
+      res.status(422).json({ error: 'Uploaded file not found' });
+      return;
+    }
+    const type = detectImageType(object.head);
+    if (!type || type !== object.contentType) {
+      await media.remove(key);
+      res.status(422).json({ error: 'Uploaded file is not a JPEG, PNG or WebP image' });
+      return;
+    }
+
     const post = await Post.create({
       authorUid: user.uid,
       username: user.name ?? user.email ?? 'Ẩn danh',
