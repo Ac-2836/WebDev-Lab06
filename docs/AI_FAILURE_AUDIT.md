@@ -231,3 +231,46 @@
   (commit `eedb626`).
 - **Verification Evidence:** GitHub Actions run 50824507635 on `eedb626`
   green: Vitest `14 files, 112 passed`, Playwright `8 passed`.
+
+## AI Failure 07 (HW 1): publish result commits before the optimistic revert
+
+- **AI Prompt:** H1.2: optimistic publishing with React 19 `useOptimistic`
+  inside the form's transition; a failed sign, PUT or POST removes the
+  pending card and shows the error in `role="alert"`.
+- **AI Generated Code:** `src/components/EvidenceUploadForm.tsx` (commit
+  `008c6e1`) wrapped only `onPublished` in a nested `startTransition`; the
+  form status updates after the `await`s stayed plain updates:
+
+  ```tsx
+  startTransition(() => onPublished?.(post));
+  form.reset();
+  setState({ status: 'success' });
+  } catch (err) {
+    setState({ status: 'error', message: ... });
+  }
+  ```
+
+  An update made after an `await` inside an async transition is no longer
+  part of it, so React commits it at once, while the optimistic state only
+  reverts when the whole async action finishes. The AI applied the rule to
+  one update and not to the two next to it.
+- **Risk:** For one commit the page shows the error alert next to a card
+  that still says "Đang đăng...", which tells a screen-reader user two
+  contradicting things; on success the "Đã đăng" status can appear before
+  the card is replaced. It also made the HW 1 test flaky.
+- **Detection Method / DevTools Proof:** During the HW 3 pipeline run,
+  `npm test` failed once in three full runs:
+  `removes the pending card and alerts when signing fails` ->
+  `expected [ <article …> ] to have a length of +0 but got 1` (the pending
+  card was still there when the alert appeared). The test passed 5 of 5
+  times on its own. A throwaway probe test with a `MutationObserver` on
+  the form recorded every DOM state: with the old code, a state with the
+  alert and an `article[aria-busy="true"]` at the same time occurred in
+  5 of 5 runs, so the overlap is deterministic and only the test's timing
+  of observing it varied.
+- **Engineering Refactor / Manual Fix:** Wrap the post-`await` success and
+  error updates in `startTransition` too, so they commit together with the
+  optimistic revert (commit `6c1a9d0`).
+- **Verification Evidence:** The same probe recorded 0 overlapping states
+  in 5 of 5 runs after the fix; `npm test` 134 passed in 4 of 4 full runs;
+  Playwright 13 passed.
