@@ -17,13 +17,17 @@ type Handler = (data: unknown) => void;
 
 // Doubles are created in vi.hoisted because vi.mock factories are hoisted
 // above every other top-level statement (AI Failure 01).
-const { api, pusher } = vi.hoisted(() => {
+const { api, moderation, pusher } = vi.hoisted(() => {
   const pusher = { handlers: {} as Record<string, Handler> };
   return {
     api: {
       requestSignature: vi.fn(),
       putWithProgress: vi.fn(),
       createPost: vi.fn(),
+    },
+    moderation: {
+      fetchMyRoles: vi.fn(() => Promise.resolve(['member'])),
+      removePost: vi.fn(),
     },
     pusher,
   };
@@ -48,6 +52,8 @@ vi.mock('../api/upload.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/upload.ts')>()),
   ...api,
 }));
+
+vi.mock('../api/moderation.ts', () => moderation);
 
 vi.mock('../lib/firebase.ts', () => ({
   auth: {
@@ -440,5 +446,108 @@ describe('EvidenceFeed offline queue', () => {
 
     expect(queuedCards()).toHaveLength(0);
     expect(publishedCaptions()).toHaveLength(1);
+  });
+});
+
+// A2: a moderator removes a post with a reason; every open feed drops it
+// on the posts/removed delta. jsdom has no showModal, so the test gives
+// the dialog the two methods it needs; Escape and focus return are
+// checked in Chromium (e2e).
+describe('EvidenceFeed moderation', () => {
+  const second: Post = { ...published, _id: '665f00000000000000000003', username: 'Fan S3T' };
+
+  beforeEach(() => {
+    pusher.handlers = {};
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    moderation.fetchMyRoles.mockImplementation(() => Promise.resolve(['member']));
+  });
+
+  const removeButtons = () => screen.queryAllByRole('button', { name: /^Gỡ bài của/ });
+
+  async function openAsModerator() {
+    moderation.fetchMyRoles.mockResolvedValue(['member', 'moderator']);
+    render(<EvidenceFeed initialPosts={[existing, second]} signedIn queue={createMemoryQueue()} />);
+    await waitFor(() => expect(removeButtons()).toHaveLength(2));
+  }
+
+  it('shows no remove button to a member', async () => {
+    render(<EvidenceFeed initialPosts={[existing]} signedIn queue={createMemoryQueue()} />);
+
+    await waitFor(() => expect(moderation.fetchMyRoles).toHaveBeenCalledWith('test-token', expect.any(AbortSignal)));
+    expect(removeButtons()).toHaveLength(0);
+  });
+
+  it('does not ask for roles while signed out', () => {
+    render(<EvidenceFeed initialPosts={[existing]} signedIn={false} queue={createMemoryQueue()} />);
+
+    expect(moderation.fetchMyRoles).not.toHaveBeenCalled();
+    expect(removeButtons()).toHaveLength(0);
+  });
+
+  it('removes a post with a reason and drops it from the feed', async () => {
+    moderation.removePost.mockResolvedValue(undefined);
+    await openAsModerator();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gỡ bài của Fan S3T' }));
+    const dialog = screen.getByRole('dialog', { name: 'Gỡ bài của Fan S3T' });
+    fireEvent.change(within(dialog).getByLabelText('Lý do gỡ'), {
+      target: { value: 'Không liên quan trận đấu.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gỡ bài' }));
+
+    await waitFor(() => expect(screen.queryByText(CAPTION, { selector: 'p' })).toBeNull());
+    expect(moderation.removePost).toHaveBeenCalledWith(second._id, 'Không liên quan trận đấu.', 'test-token');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(existing.caption, { selector: 'p' })).toBeTruthy();
+  });
+
+  it('keeps the dialog and the post when the removal fails', async () => {
+    moderation.removePost.mockRejectedValue(new Error('Moderator role required'));
+    await openAsModerator();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gỡ bài của Fan S3T' }));
+    const dialog = screen.getByRole('dialog', { name: 'Gỡ bài của Fan S3T' });
+    fireEvent.change(within(dialog).getByLabelText('Lý do gỡ'), { target: { value: 'Spam.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gỡ bài' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Không gỡ được bài: Moderator role required'
+    );
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(CAPTION, { selector: 'p' })).toBeTruthy();
+  });
+
+  it('cancels without removing', async () => {
+    await openAsModerator();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gỡ bài của Fan S3T' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Huỷ' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(moderation.removePost).not.toHaveBeenCalled();
+    expect(removeButtons()).toHaveLength(2);
+  });
+
+  it('drops a post when its removed delta arrives, and ignores a malformed one', async () => {
+    render(<EvidenceFeed initialPosts={[existing, second]} signedIn={false} queue={createMemoryQueue()} />);
+
+    act(() => pusher.handlers.removed?.({ nope: true }));
+    expect(screen.getByText(CAPTION, { selector: 'p' })).toBeTruthy();
+
+    act(() => pusher.handlers.removed?.({ _id: second._id }));
+    expect(screen.queryByText(CAPTION, { selector: 'p' })).toBeNull();
+    expect(screen.getByText(existing.caption, { selector: 'p' })).toBeTruthy();
   });
 });
