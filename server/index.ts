@@ -3,6 +3,9 @@ import { initializeApp } from 'firebase-admin/app';
 import Pusher from 'pusher';
 import { createApp } from './app.ts';
 import { connectMongo } from './db-connect.ts';
+import { watchMatches } from './mandan/change-stream.ts';
+import { createMandanRouter } from './mandan/routes.ts';
+import { seedMatches } from './mandan/seed.ts';
 import { createAvatarRouter } from './media/avatar.ts';
 import { createMediaRouter } from './media/routes.ts';
 import { createStorage, storageConfigFromEnv } from './media/storage.ts';
@@ -22,6 +25,7 @@ await connectMongo(MONGODB_URI);
 const storageConfig = storageConfigFromEnv();
 const storage = createStorage(storageConfig);
 await seedPosts(CLIENT_ORIGIN);
+await seedMatches();
 
 const pusher = new Pusher({
   appId: process.env.PUSHER_APP_ID ?? '',
@@ -35,7 +39,8 @@ const pusher = new Pusher({
     port: process.env.PUSHER_PORT,
   }),
 });
-const stopWatching = watchPosts({ pusher });
+const stopWatchingPosts = watchPosts({ pusher });
+const stopWatchingMatches = watchMatches({ pusher });
 
 // SERVE_CLIENT=true (production): the same service serves the Vite build.
 const staticDir =
@@ -49,6 +54,7 @@ const app = createApp({
     createMediaRouter({ storage }),
     createAvatarRouter({ storage }),
     createPostsRouter({ cdnBaseUrl: storageConfig.cdnBaseUrl }),
+    createMandanRouter(),
   ],
   staticDir,
 });
@@ -60,7 +66,7 @@ const server = app.listen(Number(PORT), () => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     server.close();
-    await stopWatching();
+    await Promise.all([stopWatchingPosts(), stopWatchingMatches()]);
     process.exit(0);
   });
 }
