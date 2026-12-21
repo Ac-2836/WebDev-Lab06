@@ -663,3 +663,43 @@ rubric). Submitted together with the homework.
 - Double submit: the button is disabled while a publish runs, and the
   server idempotency covers what the client cannot (a retry after a lost
   response).
+
+### A2: Polyglot database, PostgreSQL + MongoDB (slide 37)
+
+- **Split by data shape.** MongoDB keeps posts and matches (documents,
+  Change Streams). PostgreSQL keeps identity and governance: who may
+  moderate, and what moderators did. Prisma 7.10.1 (the latest stable;
+  npm `latest` points at an 8.0 release candidate) with the `pg` driver
+  adapter; the generated client lives in `server/generated/prisma`
+  (gitignored, `prisma generate` on install) and runs under Node's
+  `--experimental-strip-types`.
+- **RBAC tables:** `users` (Firebase `uid` unique, email), `roles` (`member`,
+  `moderator`, `admin`, seeded by the migration), `user_roles` with
+  foreign keys to both, composite primary key and an index on `role_id`.
+  A user row with the `member` role is created on first authenticated
+  sight. Roles are granted only from the command line
+  (`npm run rbac:grant -- <email> <role>`), never by a public route.
+- **Audit log:** `moderation_audit` (id, action, `target_id`, actor uid,
+  reason, a JSON snapshot of the target, `action_timestamp`), composite
+  index `(target_id, action_timestamp)`, rows written with parameterized
+  SQL (Prisma tagged `$executeRaw`). A trigger rejects every `UPDATE` and
+  `DELETE`, so the table is append-only even for code that tries.
+- **Moderation feature using both:** `DELETE /api/v2/posts/:id` with a
+  reason (1-300 characters), for `moderator` or `admin` only (401 / 403 /
+  404 / 400). The audit row is inserted inside a PostgreSQL transaction
+  and the MongoDB delete runs before it commits: if the delete fails the
+  row is rolled back, and if the audit insert fails nothing is deleted, so
+  no removal is ever unlogged. The Change Stream turns the delete into a
+  Pusher `removed` event; open feeds drop the post by `_id`.
+  `GET /api/v2/me` returns the caller's roles; `GET
+  /api/v2/moderation/audit?targetId=` returns entries newest first,
+  moderators only.
+- **Client:** a moderator sees "Gỡ bài" on each post; it opens a native
+  `<dialog>` with a labelled reason field; Escape cancels and returns
+  focus.
+- **Redis rate limit (optional on the slide): not done.** The app runs as
+  one Render instance; an in-memory limiter would do, and a third
+  database is not worth it here. Said in the PR.
+- Local PostgreSQL in Docker on port 5434 (5432 is taken on this
+  machine); CI uses a `postgres:17` service; production uses a managed
+  PostgreSQL (Render or Neon), created by me.

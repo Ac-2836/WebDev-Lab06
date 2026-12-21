@@ -122,3 +122,20 @@ section 11.
 | - [x] A1.6 Offline queue | Core | a1 | IndexedDB store, no new dependency; queue injected into the feed (in-memory in Vitest) | `feat(a1): queue failed uploads in indexeddb and sync when online` | `src/offline/*`, `src/components/*` |
 | - [x] A1.7 E2E offline and double submit | Core | a1 | Chromium: publish while the network fails, the "Chờ đồng bộ" card survives a reload, back online it is published once; a double click sends one POST | `test(a1): add playwright e2e for offline sync and double submit` | `tests/e2e/offline-queue.spec.ts` |
 | - [x] A1.8 Real-stack evidence | Core | a1 | Two tabs, DevTools offline, a lost 201 retried: one post, one card in each tab | `docs(a1): record idempotency and offline sync evidence` | `docs/VERIFICATION.md` |
+
+## Bonus A2: Dual-Database Polyglot Bridge (PostgreSQL + MongoDB)
+
+Branch `a2/polyglot-db`. Rules: `docs/project-rules.md` section 11.
+
+| Task | Level | Scope | Constraint | Commit | Deliverables |
+|---|---|---|---|---|---|
+| - [ ] A2.1 PostgreSQL and Prisma setup | Awareness | a2 | Prisma 7.10.1 + `@prisma/adapter-pg`; schema for users / roles / user_roles / moderation_audit; first migration with the composite index, the append-only trigger and the role seed; `prisma generate` on install; Docker and CI `postgres:17`; `DATABASE_URL` in `.env.example` | `chore(a2): add postgres and prisma with rbac and audit schema` | `prisma/*`, `prisma.config.ts`, `package.json`, `.github/workflows/ci.yml`, `.env.example`, `.gitignore`, `eslint.config.js` |
+| - [ ] A2.2 Fail test for RBAC | Core | a2 | `ensureUser` creates a `member` once; `grantRole` / `rolesOf`; unknown role rejected; foreign keys hold; red before A2.3 | `test(a2): add fail test for postgres rbac` | `server/rbac/rbac.test.ts` |
+| - [ ] A2.3 RBAC repository | Core | a2 | Prisma models, one client per process | `feat(a2): add postgres rbac with prisma` | `server/rbac/*` |
+| - [ ] A2.4 Fail test for the audit ledger | Core | a2 | Parameterized append (a quote in the reason is stored as text); newest first per target through the composite index; `UPDATE` and `DELETE` fail; red before A2.5 | `test(a2): add fail test for the append-only audit log` | `server/moderation/audit.test.ts` |
+| - [ ] A2.5 Audit ledger | Core | a2 | `$executeRaw` tagged template; transaction helper | `feat(a2): add append-only moderation audit log` | `server/moderation/audit.ts` |
+| - [ ] A2.6 Fail test for moderation API | Core | a2 | `DELETE /api/v2/posts/:id`: 401, 403 member, 400 reason, 404, 200 removes and logs; failed delete leaves no row, failed log deletes nothing; `GET /api/v2/me`; audit listing moderators only; red before A2.7 | `test(a2): add fail test for moderated post removal` | `server/moderation/moderation-api.test.ts` |
+| - [ ] A2.7 Moderation API | Core | a2 | Role guard, PostgreSQL transaction around the MongoDB delete, Change Stream `removed` event | `feat(a2): remove posts as a moderator with an audited transaction` | `server/moderation/*`, `server/posts/*`, `server/index.ts`, `package.json` script |
+| - [ ] A2.8 Fail test for the moderator UI | Core | a2 | "Gỡ bài" only for moderators; `<dialog>` with a labelled reason; success and `removed` delta drop the post; an error stays in the dialog; red before A2.9 | `test(a2): add fail test for the moderator remove dialog` | `src/components/*.test.tsx`, `src/hooks/*.test.tsx` |
+| - [ ] A2.9 Moderator UI | Core | a2 | Roles from `/api/v2/me`; native dialog, focus returns | `feat(a2): add the moderator remove dialog and live removal` | `src/**` |
+| - [ ] A2.10 Deployment and evidence | Core | a2 | DEPLOYMENT (managed PostgreSQL, migrate on start); real stack: grant by CLI, remove in one tab, gone in the other, ledger row, trigger refuses an edit | `docs(a2): record polyglot moderation evidence and deployment` | `docs/*`, `README.md` |
