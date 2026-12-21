@@ -1,0 +1,73 @@
+name: Capstone
+
+# S3T Pulse (s3t-pulse-capstone/). GitHub runs workflows only from the
+# repository root, so the capstone's pipeline lives here instead of the
+# slide's nested .github/workflows/ci.yml.
+on:
+  push:
+    branches: [main]
+    paths: ['s3t-pulse-capstone/**', '.github/workflows/capstone.yml']
+  pull_request:
+    paths: ['s3t-pulse-capstone/**', '.github/workflows/capstone.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capstone-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: s3t-pulse-capstone
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+      # The e2e suite sends realtime deltas through it.
+      soketi:
+        image: quay.io/soketi/soketi:1.6-16-debian
+        ports: ['6002:6001']
+        env:
+          SOKETI_DEFAULT_APP_ID: lab6
+          SOKETI_DEFAULT_APP_KEY: lab6-key
+          SOKETI_DEFAULT_APP_SECRET: lab6-secret
+    env:
+      # Overrides the .env value: the service runs standalone on 27017.
+      MONGODB_URI: mongodb://localhost:27017/s3tpulse?directConnection=true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: s3t-pulse-capstone/package-lock.json
+      # The lockfile is written by npm 11.
+      - run: npm install -g npm@11.5.2
+      - run: npm ci
+      # Placeholder values only; real secrets never live in the repo.
+      - run: cp .env.example .env
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      # Before Vitest: the audit_wcag_route tests launch headless Chromium.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Unit, API and MCP tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: E2E accessibility and flow suite
+        run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: capstone-playwright-report
+          path: s3t-pulse-capstone/playwright-report/
+          retention-days: 7
