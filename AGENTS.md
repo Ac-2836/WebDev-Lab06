@@ -44,9 +44,29 @@ npm run build
 npx playwright test # e2e against vite preview of the build
 ```
 
-`npm run mcp:audit -- <dir>` starts the audit MCP server on stdio with
-`check_env_leaks` and `audit_wcag_buttons`; both must report zero
-findings for `src`.
+`npm run mcp:audit -- <root>` starts the dev-agent MCP server on stdio
+(see "Dev-agent tools"). Before proposing a change, `scan_env_secrets`
+must report zero findings for `.` and `audit_wcag_route` zero violations
+for the running preview (`http://localhost:5175/`).
+
+## Dev-agent tools
+
+`mcp-audit-server/` (MCP v2, stdio, logs on stderr only) and the QA agent
+in `agent/` expose the same three operations from
+`mcp-audit-server/src/operations.ts`:
+
+| Tool | Annotations | Input | Does |
+|---|---|---|---|
+| `scan_env_secrets` | `readOnlyHint: true` | `{ dir }` | Hardcoded keys, private keys, herokuapp URLs, un-ignored `.env`; never echoes a value |
+| `audit_wcag_route` | `readOnlyHint: true` | `{ url }` | Headless Chromium, `locator('body').ariaSnapshot()`: unnamed buttons and links, unlabelled fields, missing or repeated `h1`, skipped heading levels. Only `localhost` / `127.0.0.1` unless `AUDIT_ALLOWED_HOSTS` lists more |
+| `propose_a11y_patch` | `readOnlyHint: false`, `destructiveHint: false` | `{ file }` | Writes `type="button"` into one `.tsx`/`.jsx` file inside the root, returns a unified diff and the issues a human must fix |
+
+- Findings and refusals come back as `isError: true` with
+  `structuredContent` and a text copy; the server never crashes on them.
+- The agent runs with `stopWhen: isStepCount(15)` and
+  `toolApproval: { propose_a11y_patch: 'user-approval' }`: no file is
+  written without a human approving that call. Read-only tools run
+  without approval.
 
 ## Working loop
 
