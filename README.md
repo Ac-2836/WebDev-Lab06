@@ -44,9 +44,13 @@ PostgreSQL 17 (local Docker on 5434, Render Postgres or Neon in production)
 - Client state: the feed and the tracker fetch once, then merge
   Zod-parsed Pusher deltas by `_id`; streak and standing are derived during
   render (`src/tracker/standing.ts`).
-- Dev tooling: `mcp-audit-server/` (MCP v2 stdio: `scan_env_secrets`,
-  `audit_wcag_route`, `propose_a11y_patch`) and `agent/` (AI SDK
-  `ToolLoopAgent`, 15 steps, approval before any write). See `AGENTS.md`.
+- Dev tooling: `mcp-audit-server/` (MCP v2 over stdio or stateless
+  Streamable HTTP on 127.0.0.1: `scan_env_secrets`, `audit_wcag_route`,
+  `measure_web_vitals`, `propose_a11y_patch`), `agent/` (AI SDK
+  `ToolLoopAgent`, 15 steps, approval before any write) and
+  `agent/pr-reviewer/` (Gemini Interactions API over the remote MCP server;
+  workflow `pr-review.yml` posts a read-only review table on every
+  same-repo PR). See `AGENTS.md`.
 
 ## Stack
 

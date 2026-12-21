@@ -53,18 +53,26 @@ for the running preview (`http://localhost:5175/`).
 
 ## Dev-agent tools
 
-`mcp-audit-server/` (MCP v2, stdio, logs on stderr only) and the QA agent
-in `agent/` expose the same three operations from
-`mcp-audit-server/src/operations.ts`:
+`mcp-audit-server/` (MCP v2; stdio with logs on stderr only, or stateless
+Streamable HTTP on `127.0.0.1` with `npm run mcp:http`) exposes these
+operations from `mcp-audit-server/src/operations.ts`; the QA agent in
+`agent/` uses the first three:
 
 | Tool | Annotations | Input | Does |
 |---|---|---|---|
 | `scan_env_secrets` | `readOnlyHint: true` | `{ dir }` | Hardcoded keys, private keys, herokuapp URLs, un-ignored `.env`; never echoes a value |
 | `audit_wcag_route` | `readOnlyHint: true` | `{ url }` | Headless Chromium, `locator('body').ariaSnapshot()`: unnamed buttons and links, unlabelled fields, missing or repeated `h1`, skipped heading levels. Only `localhost` / `127.0.0.1` unless `AUDIT_ALLOWED_HOSTS` lists more |
+| `measure_web_vitals` | `readOnlyHint: true` | `{ url }` | Headless Chromium: LCP, CLS and the longest Event Timing entry for one click on the first enabled button in `main` (an INP sample); over 2500 ms / 0.1 / 200 ms is an error. Same host rule |
 | `propose_a11y_patch` | `readOnlyHint: false`, `destructiveHint: false` | `{ file }` | Writes `type="button"` into one `.tsx`/`.jsx` file inside the root, returns a unified diff and the issues a human must fix |
 
 - Findings and refusals come back as `isError: true` with
   `structuredContent` and a text copy; the server never crashes on them.
+- Over HTTP, a missing or foreign `Origin` and a foreign `Host` get 403
+  before the SDK runs; only `POST /mcp` is served.
+- The PR reviewer (`agent/pr-reviewer/`, workflow `pr-review.yml`) gives
+  Gemini the read-only tools only, at most 8 turns, and posts one comment
+  that ends with "Human maintainer sign-off required before merge". It
+  cannot push, approve or merge.
 - The agent runs with `stopWhen: isStepCount(15)` and
   `toolApproval: { propose_a11y_patch: 'user-approval' }`: no file is
   written without a human approving that call. Read-only tools run

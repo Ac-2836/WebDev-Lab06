@@ -444,3 +444,48 @@ trigger ("append-only (TRUNCATE refused)").
   button are gone.
 - A role change shows in the UI after the next page load; the server
   checks the role on every request.
+
+## Bonus A3: Streamable HTTP MCP PR reviewer
+
+Branch `a3/mcp-http-reviewer`, rules in `docs/project-rules.md` section
+11. Live on PR #7 with my `GEMINI_API_KEY` repository secret (model
+`gemini-flash-latest`, API `v1beta`).
+
+### Endpoint
+
+| Check | Result |
+|---|---|
+| `server.address()` of `startAuditHttpServer` | `127.0.0.1` |
+| `npm run mcp:http`, POST `localhost:3921/mcp` without `Origin` | 403 |
+| The same port on the machine's LAN address | no answer (not listening there) |
+| Vitest `http.test.ts` | 403 no Origin, 403 `http://evil.test` and `http://127.0.0.1.evil.test`, 403 Host `evil.test` with an allowed Origin, 400 `MCP-Protocol-Version: 1999-01-01`, 404 other path, 405 GET / DELETE; an allowed v2 client lists the tools and gets the `isError` scan result without the key value |
+| CI wait loop in `pr-review.yml` | waits for the 403 to an Origin-less POST before the review |
+
+### Live review on PR #7
+
+| Run | Result |
+|---|---|
+| Before the key was set | "GEMINI_API_KEY is not set (fork PR or missing secret): review skipped."; no comment |
+| First run with the key | failed: model not found on the SDK's default API version (AI Failure 10) |
+| After `4e4db4e` | 5 tool calls, comment posted by `github-actions[bot]`; `measure_web_vitals` on `/` timed out on the disabled publish button, and the model named that cause itself (AI Failure 11) |
+| After `f9acbcf` | 5 calls all `ok`: 156 files no secrets; 0 WCAG violations on `/` and `/?view=tracker`; `/` LCP 156 ms, CLS 0, interaction "Thích" 16 ms; tracker LCP 140 ms, CLS 0. The same comment was updated (one bot comment on the PR) |
+
+The bot's comment also raised two points that were checked and not
+changed: `--edit-last` edits only the last comment of
+`github-actions[bot]`, and only this workflow comments as that user; the
+prompt already says "(first 60000 characters)" when the diff is cut.
+
+### Tests
+
+- Vitest: MCP server 49 (HTTP 7, web vitals 5), reviewer 8.
+- `npm run typecheck`, `npm run lint` clean; Playwright unchanged.
+
+### Guardrails and limits
+
+- `pull_request` only, fork PRs skipped; token `contents: read`,
+  `pull-requests: write`. The bot has no way to push or merge.
+- Branch protection on `main` (required review, no bypass) is a setting
+  I turn on in GitHub myself; it is not in the repo.
+- The INP value is one scripted click, not field INP.
+- The review costs one model call per turn (at most 8) on every push to a
+  same-repo PR.
