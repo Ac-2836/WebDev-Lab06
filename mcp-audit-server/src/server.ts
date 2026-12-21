@@ -3,7 +3,9 @@ import { z } from 'zod';
 import {
   auditHosts,
   auditWcagRoute,
+  measureWebVitals,
   patchA11yFile,
+  VITALS_LIMITS,
   scanEnvSecrets,
   type Refused,
 } from './operations.ts';
@@ -117,6 +119,43 @@ export function createAuditServer({ root, allowedHosts }: AuditServerOptions) {
             : `audit_wcag_route: ${violations.length} violation(s) on ${url}\n` +
               violations.map((v) => `[${v.rule}] ${v.message}`).join('\n'),
       })
+    )
+  );
+
+  server.registerTool(
+    'measure_web_vitals',
+    {
+      description:
+        'Loads a local page in headless Chromium and reports LCP and CLS, plus the longest Event Timing entry for one click on the first button in main (an INP sample). Flags values over 2500 ms, 0.1 and 200 ms. Only localhost URLs unless AUDIT_ALLOWED_HOSTS lists more.',
+      inputSchema: z.object({
+        url: z.string().min(1).describe('Page URL, e.g. http://localhost:5175/'),
+      }),
+      outputSchema: z.object({
+        url: z.string(),
+        lcpMs: z.number().nullable(),
+        cls: z.number(),
+        interaction: z.object({ target: z.string(), durationMs: z.number() }).nullable(),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    respond(
+      'measure_web_vitals',
+      ({ url }: { url: string }) => measureWebVitals(url, hosts),
+      ({ url, lcpMs, cls, interaction }) => {
+        const problems = [
+          lcpMs !== null && lcpMs > VITALS_LIMITS.lcpMs &&
+            `LCP ${lcpMs} ms over ${VITALS_LIMITS.lcpMs} ms`,
+          cls > VITALS_LIMITS.cls && `CLS ${cls} over ${VITALS_LIMITS.cls}`,
+          interaction && interaction.durationMs > VITALS_LIMITS.interactionMs &&
+            `interaction "${interaction.target}" ${interaction.durationMs} ms over ${VITALS_LIMITS.interactionMs} ms`,
+        ].filter((p): p is string => typeof p === 'string');
+        const summary =
+          `measure_web_vitals: ${url} LCP ${lcpMs ?? 'n/a'} ms, CLS ${cls}, ` +
+          (interaction
+            ? `interaction "${interaction.target}" ${interaction.durationMs} ms`
+            : 'no button to click');
+        return { problems: problems.length, text: [summary, ...problems].join('\n') };
+      }
     )
   );
 
