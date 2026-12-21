@@ -193,3 +193,41 @@
   the default font, Verdana and Courier New (file input 294 x 44 px in all
   three); local Playwright `6 passed`; GitHub Actions run 48757915134 green,
   Playwright `6 passed`, Vitest `89 passed`.
+
+## AI Failure 06 (HW 2): browser-backed unit tests run before CI installs Chromium
+
+- **AI Prompt:** H2.5 / H2.6: `audit_wcag_route({ url })` opens the page in
+  headless Chromium and reads `locator('body').ariaSnapshot()`; the server
+  test drives it against a local HTTP fixture.
+- **AI Generated Code:** `mcp-audit-server/src/server.test.ts` (commit
+  `fac59e6`) and `operations.ts` call `chromium.launch()` from Vitest,
+  while `.github/workflows/ci.yml` (Sprint 3, task 3.9) installed
+  Chromium only after the Vitest step, for the Playwright e2e suite:
+
+  ```yaml
+  - name: Unit and API tests
+    run: npm test
+  - name: Install Playwright Chromium
+    run: npx playwright install --with-deps chromium
+  ```
+
+  Locally the browser was already in the Playwright cache, so every run
+  passed. The AI added a browser dependency to the unit-test layer without
+  checking the order in which CI provisions it.
+- **Risk:** The pull request's CI is red, and a reviewer might read the
+  failure as a broken tool rather than a missing browser. If the step had
+  been skipped instead of failing, the route audit would have gone
+  untested in CI.
+- **Detection Method / DevTools Proof:** GitHub Actions run 50824208572
+  (PR #2, commit `e31eef4`) failed in "Unit and API tests": `passes a
+  clean page` -> `expected true to be falsy`, and `finds the planted
+  defects` -> `Cannot read properties of undefined (reading 'url')`. The
+  tool's stderr in the same log shows the cause: `browserType.launch:
+  Executable doesn't exist at
+  /home/runner/.cache/ms-playwright/chromium_headless_shell-1259/...`.
+  The other 11 server tests, which do not open a browser, passed.
+- **Engineering Refactor / Manual Fix:** Move "Install Playwright
+  Chromium" before "Unit and API tests" in `ci.yml`, with a comment on why
+  (commit `eedb626`).
+- **Verification Evidence:** GitHub Actions run 50824507635 on `eedb626`
+  green: Vitest `14 files, 112 passed`, Playwright `8 passed`.

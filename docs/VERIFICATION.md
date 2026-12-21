@@ -141,7 +141,7 @@ run; Lighthouse reports TBT as its lab proxy.
 
 ## AI failures caught
 
-Five, logged in `docs/AI_FAILURE_AUDIT.md`: vi.mock hoisting (01), a
+Five In-class (01-05), logged in `docs/AI_FAILURE_AUDIT.md`: vi.mock hoisting (01), a
 `beforeEach` returning the spy as teardown (02), two test type errors
 hidden by Vitest (03, 04), and an upload form that overflowed at 375 px
 only with Linux fonts, caught by the Playwright suite in CI (05).
@@ -218,3 +218,60 @@ checks above instead.
 - **E2E stubs the Auth Emulator endpoints** (`accounts:signInWithPassword`,
   `accounts:lookup`) with an unsigned token, as the emulator itself
   issues; CI runs no emulator.
+
+## HW 2: dev-agent MCP server and QA agent
+
+Branch `hw2/dev-agent-mcp`, commits `8c25a39` / `580534b` (aria snapshot
+parser), `e9b5056` / `9497241` (a11y patch proposer), `fac59e6` /
+`d306cfc` (three-tool server), `f6b0f9e` / `e96dedd` (three-tool agent).
+
+### Quality gates
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | 0 errors |
+| `npm run lint` | 0 errors |
+| `npx vitest run mcp-audit-server agent` | 42 passed (parser 6, patch 4, scanners 13, server 13, agent 6) |
+
+Red proofs: the parser and the patch proposer were red on a missing module
+and then at assertions against a stub (3 of 6, 3 of 4). The server and
+agent modules already existed from In-class, so their first red run was
+against the In-class code (13 of 13 and 5 of 6 failing on the old tool
+names), the second against a three-name stub with no behaviour (12 of 13
+and 4 of 6 at assertions). `tsc --noEmit` was clean on every stub except
+the agent one, where the only error was `qa-agent.ts`'s old `applyPatch`
+approval key, which the implementation renamed.
+
+### Stdio run with the official client
+
+`@modelcontextprotocol/client` 2.5.0 `StdioClientTransport` spawned
+`node --experimental-strip-types mcp-audit-server/src/index.ts <root>`.
+
+| Check | Result |
+|---|---|
+| `listTools` | `scan_env_secrets` `{readOnlyHint: true}`, `audit_wcag_route` `{readOnlyHint: true, openWorldHint: false}`, `propose_a11y_patch` `{readOnlyHint: false, destructiveHint: false, idempotentHint: true}` |
+| Repo `scan_env_secrets .` / `src` | 92 files, 0 findings / 29 files, 0 findings |
+| `audit_wcag_route http://localhost:5175/` (production preview, real API) | 0 violations |
+| `audit_wcag_route https://example.com/` | `isError: true`, host not allowed, no browser opened |
+| `propose_a11y_patch ../outside.tsx` | `isError: true`, outside the project root |
+| Fixture `scan_env_secrets .` | `isError: true`: `.env:1 [env-not-ignored]`, `src/config.ts:1 [aws-access-key]`; the key is not in the response |
+| Fixture page `audit_wcag_route` | `isError: true`, 4 violations: `skipped-heading-level`, `unnamed-control`, `unlabelled-field`, `missing-h1` |
+| Fixture `propose_a11y_patch src/Share.tsx` | diff with both buttons fixed, the file rewritten, `icon-button-no-label` listed for a human; `git apply --check` accepts the diff |
+| stderr | only the start line, in both runs; stdout carried JSON-RPC alone |
+
+### Deviations and known limits
+
+- **`ariaSnapshot()` instead of `page.accessibility.snapshot()`**
+  (slide 31): the latter was removed from Playwright. The YAML is parsed
+  by `findAriaViolations`, a pure function with its own tests.
+- **One shared module for both surfaces.** The server and the agent call
+  `operations.ts`; the agent's `propose_a11y_patch` throws on a refused
+  path so a refusal cannot look like a finished write.
+- **The patch proposer fixes only `type="button"`.** Labels and element
+  changes need wording or design decisions, so they are reported in
+  `manual`, not guessed.
+- **AI Failure 06 (HW 2).** The first CI run of PR #2 failed because the
+  workflow installed Chromium after the Vitest step that now needs it;
+  fixed in `eedb626`, logged in `docs/AI_FAILURE_AUDIT.md`.
+- **A real model run was not made.** The agent is tested with the AI SDK
+  mock model; `QA_AGENT_MODEL` needs a gateway key the repo does not hold.

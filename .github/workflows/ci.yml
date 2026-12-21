@@ -47,10 +47,11 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
-      - name: Unit and API tests
-        run: npm test
+      # Before Vitest: the audit_wcag_route tests launch headless Chromium.
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Unit and API tests
+        run: npm test
       - name: E2E accessibility suite
         run: npx playwright test
       - uses: actions/upload-artifact@v7

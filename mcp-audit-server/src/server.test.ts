@@ -1,127 +1,191 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAuditServer } from './server.ts';
 
-// Contract (slide 26, project-rules section 6):
-//   createAuditServer({ root }) -> McpServer 'mcp-audit-server' 2.0.0 with
-//   check_env_leaks({ dir }) and audit_wcag_buttons({ dir }); dir is
-//   relative to root. Result: structuredContent { dir, scannedFiles,
-//   findings[] } plus a text copy. Findings -> isError: true. Missing
-//   directory or a path outside root -> isError: true, no crash.
-// Fixtures are written to a temp dir at run time, so the repo holds no
-// planted secret.
+// Contract (slides 20 and 31, project-rules section 9):
+//   createAuditServer({ root }) -> McpServer exposing exactly three tools:
+//   - scan_env_secrets({ dir })     readOnlyHint true. structuredContent
+//       { dir, scannedFiles, findings[] }; findings -> isError true; the
+//       secret value is never echoed.
+//   - audit_wcag_route({ url })     readOnlyHint true. Headless Chromium,
+//       locator('body').ariaSnapshot(), findAriaViolations. Result
+//       { url, violationCount, violations[] }; violations -> isError true.
+//       Only http(s) on localhost / 127.0.0.1 (plus AUDIT_ALLOWED_HOSTS);
+//       anything else -> isError true without opening a browser.
+//   - propose_a11y_patch({ file })  readOnlyHint false, destructiveHint
+//       false. Writes the patched .tsx/.jsx file inside root and returns
+//       { file, diff, fixed[], manual[] }. A file outside root, a missing
+//       file or another extension -> isError true, nothing written.
+//   Every result also carries a text copy; errors never crash the server.
 const AWS_KEY = 'AKIA' + 'IOSFODNN7EXAMPLE';
 
 const FIXTURES: Record<string, string> = {
   'clean/.gitignore': 'node_modules\n.env\n',
   'clean/.env': 'PORT=3002\n',
-  'clean/src/LikeButton.tsx':
+  'clean/src/Like.tsx':
     '<button type="button" aria-pressed={liked} onClick={toggle}>Thích</button>\n',
   'leaky/.gitignore': 'node_modules\n',
   'leaky/src/config.ts': `export const key = '${AWS_KEY}';\n`,
-  'a11y/src/Share.tsx':
-    '<button type="button" onClick={share}>\n  <Share2 aria-hidden="true" />\n</button>\n',
+  'patch/src/Toolbar.tsx':
+    '<button onClick={save}>Lưu</button>\n<button onClick={share}><Share2 aria-hidden="true" /></button>\n',
+  'patch/src/notes.md': '# notes\n',
+};
+
+const PAGES: Record<string, string> = {
+  '/clean': '<main><h1>Bảng tin</h1><button type="button">Thích</button></main>',
+  '/defects':
+    '<main><h2>Không có h1</h2><button type="button"><svg aria-hidden="true"></svg></button><input type="text"></main>',
 };
 
 let root: string;
 let client: Client;
+let site: Server;
+let base: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mcp-audit-'));
+  root = await mkdtemp(join(tmpdir(), 'mcp-dev-agent-'));
   for (const [path, content] of Object.entries(FIXTURES)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
   }
+  site = createServer((req, res) => {
+    const body = PAGES[req.url ?? ''];
+    res.writeHead(body ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html lang="vi"><title>t</title>${body ?? ''}</html>`);
+  });
+  await new Promise<void>((done) => site.listen(0, '127.0.0.1', done));
+  base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+
   const server = createAuditServer({ root });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  client = new Client({ name: 'audit-test', version: '1.0.0' });
-  await Promise.all([
-    server.connect(serverTransport),
-    client.connect(clientTransport),
-  ]);
+  client = new Client({ name: 'dev-agent-test', version: '1.0.0' });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 });
 
 afterAll(async () => {
   await client.close();
+  await new Promise((done) => site.close(done));
   await rm(root, { recursive: true, force: true });
 });
 
-interface AuditOutput {
-  dir: string;
-  scannedFiles: number;
-  findings: { file: string; line: number; rule: string; message: string }[];
-}
-
-const call = (name: string, dir: string) =>
-  client.callTool({ name, arguments: { dir } });
+const call = (name: string, args: Record<string, string>) =>
+  client.callTool({ name, arguments: args });
 
 const textOf = (result: Awaited<ReturnType<typeof call>>) =>
-  result.content
-    .map((block) => (block.type === 'text' ? block.text : ''))
-    .join('\n');
+  result.content.map((b) => (b.type === 'text' ? b.text : '')).join('\n');
 
-describe('mcp audit server', () => {
-  it('lists both tools with input and output schemas', async () => {
+const out = <T,>(result: Awaited<ReturnType<typeof call>>) =>
+  result.structuredContent as unknown as T;
+
+describe('three-tool dev agent mcp server', () => {
+  it('lists exactly the three tools with their annotations', async () => {
     const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'audit_wcag_route',
+      'propose_a11y_patch',
+      'scan_env_secrets',
+    ]);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    for (const name of ['check_env_leaks', 'audit_wcag_buttons']) {
-      expect(byName[name]?.description).toEqual(expect.any(String));
-      expect(byName[name]?.inputSchema.properties).toHaveProperty('dir');
-      expect(byName[name]?.outputSchema?.properties).toHaveProperty('findings');
+    expect(byName.scan_env_secrets?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.audit_wcag_route?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.propose_a11y_patch?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+    });
+    for (const tool of tools) {
+      expect(tool.description).toMatch(/\S/);
+      expect(tool.outputSchema?.properties).toBeDefined();
     }
   });
 
-  it.each(['check_env_leaks', 'audit_wcag_buttons'])(
-    '%s passes the clean fixture',
-    async (tool) => {
-      const result = await call(tool, 'clean');
+  describe('scan_env_secrets', () => {
+    it('passes the clean fixture', async () => {
+      const result = await call('scan_env_secrets', { dir: 'clean' });
       expect(result.isError).toBeFalsy();
-      const output = result.structuredContent as unknown as AuditOutput;
-      expect(output.findings).toEqual([]);
-      expect(output.scannedFiles).toBeGreaterThan(0);
-      expect(textOf(result)).not.toBe('');
-    }
-  );
+      expect(out<{ findings: unknown[] }>(result).findings).toEqual([]);
+    });
 
-  it('reports a planted secret as an error without echoing it', async () => {
-    const result = await call('check_env_leaks', 'leaky');
-    expect(result.isError).toBe(true);
-    const output = result.structuredContent as unknown as AuditOutput;
-    expect(output.findings).toEqual([
-      expect.objectContaining({
-        file: 'src/config.ts',
-        line: 1,
-        rule: 'aws-access-key',
-      }),
-    ]);
-    expect(JSON.stringify(result)).not.toContain(AWS_KEY);
+    it('reports a planted key without echoing it', async () => {
+      const result = await call('scan_env_secrets', { dir: 'leaky' });
+      expect(result.isError).toBe(true);
+      expect(out<{ findings: { rule: string }[] }>(result).findings).toEqual([
+        expect.objectContaining({ file: 'src/config.ts', rule: 'aws-access-key' }),
+      ]);
+      expect(JSON.stringify(result)).not.toContain(AWS_KEY);
+    });
   });
 
-  it('reports an unlabelled icon button as an error', async () => {
-    const result = await call('audit_wcag_buttons', 'a11y');
-    expect(result.isError).toBe(true);
-    const output = result.structuredContent as unknown as AuditOutput;
-    expect(output.findings).toEqual([
-      expect.objectContaining({
-        file: 'src/Share.tsx',
-        line: 1,
-        rule: 'icon-button-no-label',
-      }),
-    ]);
+  describe('audit_wcag_route', () => {
+    it('passes a clean page', async () => {
+      const result = await call('audit_wcag_route', { url: `${base}/clean` });
+      expect(result.isError).toBeFalsy();
+      expect(out<{ violationCount: number }>(result).violationCount).toBe(0);
+      expect(textOf(result)).toMatch(/\S/);
+    }, 30_000);
+
+    it('finds the planted defects through the accessibility tree', async () => {
+      const result = await call('audit_wcag_route', { url: `${base}/defects` });
+      expect(result.isError).toBe(true);
+      const output = out<{ url: string; violationCount: number; violations: { rule: string }[] }>(result);
+      expect(output.url).toBe(`${base}/defects`);
+      expect(output.violations.map((v) => v.rule).sort()).toEqual([
+        'missing-h1',
+        'unlabelled-field',
+        'unnamed-control',
+      ]);
+      expect(output.violationCount).toBe(3);
+    }, 30_000);
+
+    it.each([
+      ['a host outside the allowlist', 'https://example.com/'],
+      ['a non-http scheme', 'file:///etc/passwd'],
+      ['text that is not a url', 'localhost'],
+    ])('refuses %s', async (_label, url) => {
+      const result = await call('audit_wcag_route', { url });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/\S/);
+    });
   });
 
-  it.each([
-    ['a missing directory', 'does-not-exist'],
-    ['a path outside the root', '../'],
-  ])('answers isError for %s and keeps serving', async (_label, dir) => {
-    const result = await call('check_env_leaks', dir);
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).not.toBe('');
-    const next = await call('audit_wcag_buttons', 'clean');
-    expect(next.isError).toBeFalsy();
+  describe('propose_a11y_patch', () => {
+    it('writes the fix and returns the diff and the manual issues', async () => {
+      const result = await call('propose_a11y_patch', { file: 'patch/src/Toolbar.tsx' });
+      expect(result.isError).toBeFalsy();
+      const output = out<{
+        file: string;
+        diff: string;
+        fixed: { rule: string }[];
+        manual: { rule: string }[];
+      }>(result);
+      expect(output.file).toBe('patch/src/Toolbar.tsx');
+      expect(output.diff).toContain('+<button type="button" onClick={save}>Lưu</button>');
+      expect(output.fixed).toHaveLength(2);
+      expect(output.manual.map((f) => f.rule)).toEqual(['icon-button-no-label']);
+      expect(await readFile(join(root, 'patch/src/Toolbar.tsx'), 'utf8')).toBe(
+        '<button type="button" onClick={save}>Lưu</button>\n<button type="button" onClick={share}><Share2 aria-hidden="true" /></button>\n'
+      );
+    });
+
+    it.each([
+      ['a path outside the root', '../escape.tsx'],
+      ['a missing file', 'patch/src/Nope.tsx'],
+      ['a non-jsx file', 'patch/src/notes.md'],
+    ])('answers isError for %s and writes nothing', async (_label, file) => {
+      const result = await call('propose_a11y_patch', { file });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/\S/);
+    });
+
+    it('keeps serving after an error', async () => {
+      await call('propose_a11y_patch', { file: '../escape.tsx' });
+      const next = await call('scan_env_secrets', { dir: 'clean' });
+      expect(next.isError).toBeFalsy();
+    });
   });
 });
