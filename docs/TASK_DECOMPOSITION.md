@@ -146,11 +146,11 @@ Branch `a3/mcp-http-reviewer`. Rules: `docs/project-rules.md` section 11.
 
 | Task | Level | Scope | Constraint | Commit | Deliverables |
 |---|---|---|---|---|---|
-| - [ ] A3.1 Fail test for the HTTP endpoint | Core | a3 | 403 without or with a foreign Origin, 403 foreign Host, 404 / 405, 400 bad protocol version; an allowed client lists and calls the tools; binds 127.0.0.1; red before A3.2 | `test(a3): add fail test for the streamable http mcp endpoint` | `mcp-audit-server/src/http.test.ts` |
-| - [ ] A3.2 HTTP endpoint | Core | a3 | `createMcpHandler` behind an Origin / Host guard; `npm run mcp:http` | `feat(a3): serve the audit tools over streamable http` | `mcp-audit-server/src/http*.ts`, `package.json` |
-| - [ ] A3.3 Fail test for measure_web_vitals | Core | a3 | LCP / CLS / click sample from a local page; refused host; red before A3.4 | `test(a3): add fail test for the web vitals tool` | `mcp-audit-server/src/*.test.ts` |
-| - [ ] A3.4 measure_web_vitals | Core | a3 | Read-only annotation, localhost only | `feat(a3): add a read-only web vitals tool` | `mcp-audit-server/src/*` |
-| - [ ] A3.5 Fail test for the reviewer | Core | a3 | Read-only tools only as snake_case declarations; function calls answered by MCP with the call id; unknown tool refused; 8-turn cap; comment table escaped with the sign-off line; red before A3.6 | `test(a3): add fail test for the gemini pr reviewer` | `agent/pr-reviewer/*.test.ts` |
-| - [ ] A3.6 Reviewer | Core | a3 | `@google/genai` Interactions API, v2 MCP client over Streamable HTTP | `feat(a3): review pull requests with gemini over remote mcp` | `agent/pr-reviewer/*`, `package.json` |
-| - [ ] A3.7 Workflow | Core | a3 | `pull_request` only, least permissions, fork skip, one updated comment | `ci(a3): add the pr review workflow` | `.github/workflows/pr-review.yml` |
-| - [ ] A3.8 Evidence | Core | a3 | Live run on this PR with my key; 403 probes; docs | `docs(a3): record remote mcp reviewer evidence` | `docs/*`, `README.md`, `AGENTS.md` |
+| - [x] A3.1 Fail test for the HTTP endpoint | Core | a3 | 403 without or with a foreign Origin, 403 foreign Host, 404 / 405, 400 bad protocol version; an allowed client lists and calls the tools; binds 127.0.0.1; red before A3.2 | `test(a3): add fail test for the streamable http mcp endpoint` | `mcp-audit-server/src/http.test.ts` |
+| - [x] A3.2 HTTP endpoint | Core | a3 | `createMcpHandler` behind an Origin / Host guard; `npm run mcp:http` | `feat(a3): serve the audit tools over streamable http` | `mcp-audit-server/src/http*.ts`, `package.json` |
+| - [x] A3.3 Fail test for measure_web_vitals | Core | a3 | LCP / CLS / click sample from a local page; refused host; red before A3.4 | `test(a3): add fail test for the web vitals tool` | `mcp-audit-server/src/*.test.ts` |
+| - [x] A3.4 measure_web_vitals | Core | a3 | Read-only annotation, localhost only | `feat(a3): add a read-only web vitals tool` | `mcp-audit-server/src/*` |
+| - [x] A3.5 Fail test for the reviewer | Core | a3 | Read-only tools only as snake_case declarations; function calls answered by MCP with the call id; unknown tool refused; 8-turn cap; comment table escaped with the sign-off line; red before A3.6 | `test(a3): add fail test for the gemini pr reviewer` | `agent/pr-reviewer/*.test.ts` |
+| - [x] A3.6 Reviewer | Core | a3 | `@google/genai` Interactions API, v2 MCP client over Streamable HTTP | `feat(a3): review pull requests with gemini over remote mcp` | `agent/pr-reviewer/*`, `package.json` |
+| - [x] A3.7 Workflow | Core | a3 | `pull_request` only, least permissions, fork skip, one updated comment | `ci(a3): add the pr review workflow` | `.github/workflows/pr-review.yml` |
+| - [x] A3.8 Evidence | Core | a3 | Live run on this PR with my key; 403 probes; docs | `docs(a3): record remote mcp reviewer evidence` | `docs/*`, `README.md`, `AGENTS.md` |
