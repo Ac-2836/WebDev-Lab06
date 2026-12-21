@@ -11,16 +11,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createQaAgent, QA_AGENT_MAX_STEPS } from './qa-agent.ts';
 import { createQaTools } from './tools.ts';
 
-// Contract (slide 27, project-rules section 6):
+// Contract (slides 20 and 31, project-rules section 9):
 //   createQaAgent({ model, root }) -> ToolLoopAgent with
-//   stopWhen: isStepCount(15) and tools from createQaTools(root):
-//     scanSecrets({ dir }), auditWcag({ dir })  read-only, no approval
-//     applyPatch({ path, content })            writes a file inside root,
-//                                               only after user approval.
+//   stopWhen: isStepCount(15) and createQaTools(root), the same three
+//   operations and names as the MCP server:
+//     scan_env_secrets({ dir }), audit_wcag_route({ url })
+//                                   read-only, run without approval
+//     propose_a11y_patch({ file })  writes one .tsx/.jsx file inside root,
+//                                   only after user approval.
 // The model is a mock, so no API key or network is involved.
 const ORIGINAL = '<button onClick={share}><Share2 aria-hidden="true" /></button>\n';
-const PATCHED =
-  '<button type="button" aria-label="Chia sẻ" onClick={share}><Share2 aria-hidden="true" /></button>\n';
 
 let root: string;
 
@@ -76,11 +76,19 @@ const partsOf = (steps: { content: { type: string }[] }[]) =>
   steps.flatMap((step) => step.content);
 
 describe('bounded qa agent', () => {
+  it('offers exactly the three dev-agent tools', () => {
+    expect(Object.keys(createQaTools(root)).sort()).toEqual([
+      'audit_wcag_route',
+      'propose_a11y_patch',
+      'scan_env_secrets',
+    ]);
+  });
+
   it('caps the tool loop at 15 steps', async () => {
     expect(QA_AGENT_MAX_STEPS).toBe(15);
     const model = new MockLanguageModelV4({
       // A runaway model: it asks for another scan on every turn.
-      doGenerate: async () => reply([toolCall('scanSecrets', { dir: 'src' })]),
+      doGenerate: async () => reply([toolCall('scan_env_secrets', { dir: 'src' })]),
     });
     const agent = createQaAgent({ model, root });
     const result = await agent.generate({ prompt: 'Audit the repo forever' });
@@ -90,27 +98,35 @@ describe('bounded qa agent', () => {
 
   it('runs read-only tools without approval', async () => {
     const model = scriptedModel([
-      reply([toolCall('auditWcag', { dir: 'src' })]),
-      reply([{ type: 'text', text: 'One unlabelled icon button.' }]),
+      reply([
+        toolCall('scan_env_secrets', { dir: 'src' }),
+        // Refused before any browser starts, so the test needs no page.
+        toolCall('audit_wcag_route', { url: 'https://example.com/' }),
+      ]),
+      reply([{ type: 'text', text: 'No secrets; that host is not allowed.' }]),
     ]);
     const result = await createQaAgent({ model, root }).generate({
-      prompt: 'Audit buttons',
+      prompt: 'Audit the repo',
     });
     const parts = partsOf(result.steps);
     expect(parts.some((p) => p.type === 'tool-approval-request')).toBe(false);
-    const toolResult = parts.find((p) => p.type === 'tool-result') as
-      | { toolName: string; output: { findings: { rule: string }[] } }
-      | undefined;
-    expect(toolResult?.toolName).toBe('auditWcag');
-    expect(toolResult?.output.findings.map((f) => f.rule)).toContain(
-      'icon-button-no-label'
-    );
-    expect(result.text).toBe('One unlabelled icon button.');
+    const results = parts.filter((p) => p.type === 'tool-result') as unknown as {
+      toolName: string;
+      output: { findings?: unknown[]; error?: string };
+    }[];
+    expect(results.map((r) => r.toolName).sort()).toEqual([
+      'audit_wcag_route',
+      'scan_env_secrets',
+    ]);
+    const byName = Object.fromEntries(results.map((r) => [r.toolName, r.output]));
+    expect(byName.scan_env_secrets?.findings).toEqual([]);
+    expect(byName.audit_wcag_route?.error).toMatch(/not allowed/);
+    expect(result.text).toBe('No secrets; that host is not allowed.');
   });
 
-  it('never writes through applyPatch without approval', async () => {
+  it('never writes through propose_a11y_patch without approval', async () => {
     const model = scriptedModel([
-      reply([toolCall('applyPatch', { path: 'src/Share.tsx', content: PATCHED })]),
+      reply([toolCall('propose_a11y_patch', { file: 'src/Share.tsx' })]),
       reply([{ type: 'text', text: 'Patched.' }]),
     ]);
     const result = await createQaAgent({ model, root }).generate({
@@ -120,19 +136,34 @@ describe('bounded qa agent', () => {
     const approval = partsOf(result.steps).find(
       (p) => p.type === 'tool-approval-request'
     ) as { toolCall: { toolName: string } } | undefined;
-    expect(approval?.toolCall.toolName).toBe('applyPatch');
+    expect(approval?.toolCall.toolName).toBe('propose_a11y_patch');
     expect(partsOf(result.steps).some((p) => p.type === 'tool-result')).toBe(
       false
     );
   });
 
-  it('keeps applyPatch inside the project root', async () => {
-    const { applyPatch } = createQaTools(root);
+  it('keeps propose_a11y_patch inside the project root', async () => {
+    const { propose_a11y_patch } = createQaTools(root);
     await expect(
-      applyPatch.execute?.(
-        { path: '../escape.txt', content: 'x' },
+      propose_a11y_patch.execute?.(
+        { file: '../escape.tsx' },
         { toolCallId: 't1', messages: [], context: {} }
       )
     ).rejects.toThrow(/outside/);
+  });
+
+  it('patches the file once the call is approved and executed', async () => {
+    const { propose_a11y_patch } = createQaTools(root);
+    const output = await propose_a11y_patch.execute?.(
+      { file: 'src/Share.tsx' },
+      { toolCallId: 't2', messages: [], context: {} }
+    );
+    expect(output).toMatchObject({
+      file: 'src/Share.tsx',
+      manual: [expect.objectContaining({ rule: 'icon-button-no-label' })],
+    });
+    expect(await readFile(join(root, 'src/Share.tsx'), 'utf8')).toBe(
+      ORIGINAL.replace('<button', '<button type="button"')
+    );
   });
 });
