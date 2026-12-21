@@ -29,7 +29,10 @@ export function findAriaViolations(snapshot: string): AriaViolation[] {
   let previousLevel = 0;
   let h1Count = 0;
 
-  snapshot.split('\n').forEach((text, index) => {
+  snapshot.split('\n').forEach((raw, index) => {
+    // YAML single-quotes a line holding ": " ('' stands for ').
+    const quoted = /^(\s*- )'((?:[^']|'')*)'/.exec(raw);
+    const text = quoted ? `${quoted[1]}${quoted[2]?.replace(/''/g, "'")}` : raw;
     const match = NODE.exec(text);
     if (!match) return;
     const role = match[1] ?? '';

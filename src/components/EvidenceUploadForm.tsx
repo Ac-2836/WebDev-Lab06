@@ -93,16 +93,21 @@ export function EvidenceUploadForm({
         );
         const post = await createPost({ caption, mediaUrl: publicUrl }, token);
         // Updates after an await leave the transition unless wrapped again;
-        // inside it, the saved post and the optimistic revert commit together.
-        startTransition(() => onPublished?.(post));
+        // inside it they commit together with the optimistic revert, so the
+        // pending card never shows next to the saved post or the alert.
         form.reset();
-        setState({ status: 'success' });
+        startTransition(() => {
+          onPublished?.(post);
+          setState({ status: 'success' });
+        });
       } catch (err) {
         if (controller.signal.aborted) return;
-        setState({
-          status: 'error',
-          message: err instanceof Error ? err.message : 'Tải lên thất bại.',
-        });
+        startTransition(() =>
+          setState({
+            status: 'error',
+            message: err instanceof Error ? err.message : 'Tải lên thất bại.',
+          })
+        );
       } finally {
         URL.revokeObjectURL(previewUrl);
       }

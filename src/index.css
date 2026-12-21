@@ -64,6 +64,26 @@ body {
   font-weight: 700;
 }
 
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--accent);
+}
+
+.site-nav a[aria-current='page'] {
+  font-weight: 700;
+  background: var(--pressed-bg);
+}
+
 .site-user {
   display: flex;
   flex-wrap: wrap;
