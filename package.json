@@ -17,12 +17,16 @@
     "start": "node --experimental-strip-types server/index.ts",
     "storage:setup": "node --experimental-strip-types --env-file-if-exists=.env server/media/storage-setup.ts",
     "mcp:audit": "node --experimental-strip-types --no-warnings mcp-audit-server/src/index.ts",
-    "mandan:record": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env server/mandan/record.ts"
+    "mandan:record": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env server/mandan/record.ts",
+    "postinstall": "prisma generate",
+    "db:migrate": "prisma migrate deploy"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@modelcontextprotocol/server": "^2.5.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@sentry/react": "^11.29.0",
     "ai": "^7.1.4",
     "cors": "^2.8.6",
@@ -55,6 +59,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "^29.1.1",
+    "prisma": "7.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
     "vite": "^8.4.2",

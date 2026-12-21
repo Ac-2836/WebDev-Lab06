@@ -9,3 +9,4 @@ playwright-report/
 *.pdf
 !Lab 6 Web.pdf
 .playwright-mcp/
+server/generated/
