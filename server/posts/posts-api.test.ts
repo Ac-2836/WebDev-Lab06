@@ -18,7 +18,38 @@ import { createPostsRouter } from './routes.ts';
 //        CDN_BASE_URL/ }; 401 missing / invalid token (nothing written);
 //        400 invalid body; 201 with authorUid / username from the token
 //        only (extra body fields dropped).
+//   A4 (slide 39, project-rules section 11): the image went straight to the
+//   bucket, so before writing the post the server reads only the first 12
+//   bytes of the object and sniffs them:
+//        403 mediaUrl outside evidence/<token uid>/ (object never read)
+//        422 'Uploaded file not found' when the object is missing
+//        422 'Uploaded file is not a JPEG, PNG or WebP image' when the bytes
+//            are no image or do not match the stored content type; the
+//            object is deleted
+//        nothing is written in any of these cases.
 const CDN = 'http://cdn.test/lab6-evidence';
+
+const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d];
+const WEBP_HEAD = [...'RIFF'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 0], [...'WEBP'].map((c) => c.charCodeAt(0)));
+const HTML_HEAD = [...'<!doctype ht'].map((c) => c.charCodeAt(0));
+
+// In-memory bucket: key -> stored content type and first bytes.
+const bucket = new Map<string, { contentType: string; bytes: number[] }>();
+const reads: { key: string; bytes: number }[] = [];
+const removed: string[] = [];
+const media = {
+  async readHead(key: string, bytes: number) {
+    reads.push({ key, bytes });
+    const object = bucket.get(key);
+    return object
+      ? { head: Uint8Array.from(object.bytes.slice(0, bytes)), contentType: object.contentType }
+      : null;
+  },
+  async remove(key: string) {
+    removed.push(key);
+    bucket.delete(key);
+  },
+};
 
 const verifyToken = async (token: string) => {
   if (token !== 'good-token') throw new Error('invalid');
@@ -33,7 +64,7 @@ beforeAll(async () => {
   await Post.init();
   const app = createApp({
     clientOrigin: 'http://localhost:5175',
-    routers: [createPostsRouter({ verifyToken, cdnBaseUrl: CDN })],
+    routers: [createPostsRouter({ verifyToken, cdnBaseUrl: CDN, media })],
   });
   server = app.listen(0);
   await once(server, 'listening');
@@ -48,6 +79,10 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await Post.deleteMany({});
+  bucket.clear();
+  bucket.set('evidence/u1/1-a.webp', { contentType: 'image/webp', bytes: WEBP_HEAD });
+  reads.length = 0;
+  removed.length = 0;
 });
 
 const create = (body: unknown, token?: string) =>
@@ -105,6 +140,51 @@ describe('posts api', () => {
       mediaUrl: VALID.mediaUrl,
     });
     expect(await Post.countDocuments()).toBe(1);
+  });
+
+  it('reads only the first 12 bytes of the uploaded object', async () => {
+    expect((await create(VALID, 'good-token')).status).toBe(201);
+    expect(reads).toEqual([{ key: 'evidence/u1/1-a.webp', bytes: 12 }]);
+    expect(removed).toEqual([]);
+  });
+
+  it('answers 403 for an object outside the poster\'s own folder', async () => {
+    bucket.set('evidence/u2/1-b.png', { contentType: 'image/png', bytes: PNG_HEAD });
+    const res = await create(
+      { ...VALID, mediaUrl: `${CDN}/evidence/u2/1-b.png` },
+      'good-token'
+    );
+    expect(res.status).toBe(403);
+    expect(reads).toEqual([]);
+    expect(await Post.countDocuments()).toBe(0);
+  });
+
+  it('answers 422 when the object was never uploaded', async () => {
+    const res = await create(
+      { ...VALID, mediaUrl: `${CDN}/evidence/u1/2-missing.png` },
+      'good-token'
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Uploaded file not found' });
+    expect(await Post.countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['HTML signed as a PNG', 'image/png', HTML_HEAD],
+    ['a PNG stored as a JPEG', 'image/jpeg', PNG_HEAD],
+    ['an empty object', 'image/webp', []],
+  ])('deletes %s and answers 422', async (_label, contentType, bytes) => {
+    bucket.set('evidence/u1/3-x.png', { contentType, bytes });
+    const res = await create(
+      { ...VALID, mediaUrl: `${CDN}/evidence/u1/3-x.png` },
+      'good-token'
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: 'Uploaded file is not a JPEG, PNG or WebP image',
+    });
+    expect(removed).toEqual(['evidence/u1/3-x.png']);
+    expect(await Post.countDocuments()).toBe(0);
   });
 
   it('lists the newest 20 posts first', async () => {
