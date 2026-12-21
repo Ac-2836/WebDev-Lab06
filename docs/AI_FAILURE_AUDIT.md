@@ -332,3 +332,45 @@
   pusher-js client on soketi saw the `posts/inserted` delta of a post
   published from the UI carry the same `clientRequestId` as the request
   body (`docs/VERIFICATION.md`, Bonus A2).
+
+## AI Failure 10 (Bonus A3): the reviewer calls the Interactions API on the wrong version
+
+- **AI Prompt:** A3.6: drive the read-only MCP tools from Gemini through
+  the `@google/genai` Interactions API.
+- **AI Generated Code:** `agent/pr-reviewer/main.ts` (commit `a26b1fc`)
+  built `new GoogleGenAI({ apiKey })` with the SDK's default API version.
+  The AI checked the request types but had no key to make a real call, and
+  its local smoke run with an invalid key stopped at the 400 for the key,
+  before the model lookup.
+- **Risk:** The reviewer failed on every PR, so the workflow posted no
+  review at all.
+- **Detection Method / DevTools Proof:** The first live run on PR #7 (with
+  the real `GEMINI_API_KEY`) failed with "Model 'gemini-flash-latest' not
+  found. If this model or capability is only available in v1beta, set the
+  API version to 'v1beta'".
+- **Engineering Refactor / Manual Fix:** `apiVersion: 'v1beta'`,
+  overridable with `GEMINI_API_VERSION` (commit `4e4db4e`).
+- **Verification Evidence:** The next run of `PR review` wrote "review
+  written: 5 tool call(s), finished" and posted the table on PR #7.
+
+## AI Failure 11 (Bonus A3): measure_web_vitals clicks a disabled button
+
+- **AI Prompt:** A3.4: an INP sample from one click on the first button
+  in `main`.
+- **AI Generated Code:** `mcp-audit-server/src/operations.ts` (commit
+  `1681707`) clicked `page.locator('main button').first()`. The AI's test
+  pages had only enabled buttons. On the feed, the first button in `main`
+  is the publish button, disabled while signed out, and Playwright waits
+  for a disabled button to become clickable until its 30 s timeout.
+- **Risk:** The tool never measured the feed: every call took 30 s and
+  came back as an error, so the reviewer reported a failure instead of
+  Web Vitals for the main page.
+- **Detection Method / DevTools Proof:** The Gemini reviewer's own comment
+  on PR #7: "`measure_web_vitals` failed: locator.click: Timeout 30000ms
+  exceeded", with the model naming the disabled submit button as the
+  cause. The red test (commit `f6a52e4`) reproduced it: the call hangs past
+  the test timeout on a page whose first button is disabled.
+- **Engineering Refactor / Manual Fix:** Click `main button:enabled`
+  (commit `f9acbcf`).
+- **Verification Evidence:** MCP tests 49 passed; the next reviewer run
+  reported `/` with LCP 156 ms, CLS 0, interaction "Thích" 16 ms.
