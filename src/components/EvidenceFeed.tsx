@@ -21,6 +21,10 @@ export function EvidenceFeed({ initialPosts, signedIn }: EvidenceFeedProps) {
     [],
     (current, next) => [next, ...current]
   );
+  // Slide 36: a pending card whose post is already in the feed (its 201 or
+  // its Pusher delta, whichever came first) is hidden, never shown twice.
+  const saved = new Set(posts.map((post) => post.clientRequestId));
+  const stillPending = pending.filter((item) => !saved.has(item.clientId));
 
   return (
     <>
@@ -32,7 +36,7 @@ export function EvidenceFeed({ initialPosts, signedIn }: EvidenceFeedProps) {
           onPublished={addPost}
         />
       </div>
-      <PostStream posts={posts} pending={pending} />
+      <PostStream posts={posts} pending={stillPending} />
     </>
   );
 }

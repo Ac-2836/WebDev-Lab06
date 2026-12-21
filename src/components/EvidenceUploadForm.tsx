@@ -87,7 +87,11 @@ export function EvidenceUploadForm({
       });
       try {
         const token = await user.getIdToken();
-        const { uploadUrl, publicUrl } = await requestSignature(file, token);
+        const { uploadUrl, publicUrl } = await requestSignature(
+          file,
+          token,
+          controller.signal
+        );
         await putWithProgress(
           uploadUrl,
           file,
@@ -96,7 +100,8 @@ export function EvidenceUploadForm({
         );
         const post = await createPost(
           { caption, mediaUrl: publicUrl, clientRequestId },
-          token
+          token,
+          controller.signal
         );
         // Updates after an await leave the transition unless wrapped again;
         // inside it they commit together with the optimistic revert, so the

@@ -646,7 +646,7 @@ rubric). Submitted together with the homework.
   slide's other option, dropping the delta, would keep the local card
   until the 201).
 - **No ghost cards.** Every request of a publish has a deadline: sign and
-  create 15 s (`AbortSignal.timeout`, combined with the form's abort), the
+  create 15 s (a timer-driven `AbortController` joined to the form's abort with `AbortSignal.any`), the
   PUT 120 s (XHR `timeout`, the signature's lifetime). A network failure
   or a timeout becomes a `NetworkError`; any other failure (4xx, 5xx,
   schema) stays an ordinary error shown in the alert.
