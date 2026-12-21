@@ -22,6 +22,8 @@ export function useUploadQueue({ queue, signedIn, onPublished }: Options) {
   const [queued, setQueued] = useState<QueuedUpload[]>([]);
   const [syncError, setSyncError] = useState('');
   const flushing = useRef(false);
+  // Asked to flush while flushing: run once more when the current one ends.
+  const again = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -36,24 +38,33 @@ export function useUploadQueue({ queue, signedIn, onPublished }: Options) {
 
   const flush = useCallback(async () => {
     const user = auth.currentUser;
-    if (!user || flushing.current) return;
+    if (!user) return;
+    if (flushing.current) {
+      again.current = true;
+      return;
+    }
     flushing.current = true;
     try {
-      const token = await user.getIdToken();
-      const { published, failed } = await flushQueue(queue, (item) =>
-        publishUpload(item, token)
-      );
-      published.forEach(onPublished);
-      if (failed.length > 0) setSyncError(failed.map((f) => f.message).join(' '));
-      // Drop only what this flush settled; a list() snapshot taken before an
-      // item was queued meanwhile would wipe that item from the screen.
-      const settled = new Set([
-        ...published.map((post) => post.clientRequestId),
-        ...failed.map((f) => f.clientRequestId),
-      ]);
-      setQueued((prev) => prev.filter((q) => !settled.has(q.clientRequestId)));
-    } catch {
-      // No fresh token while offline: the next `online` event tries again.
+      do {
+        again.current = false;
+        try {
+          const token = await user.getIdToken();
+          const { published, failed } = await flushQueue(queue, (item) =>
+            publishUpload(item, token)
+          );
+          published.forEach(onPublished);
+          if (failed.length > 0) setSyncError(failed.map((f) => f.message).join(' '));
+          // Drop only what this flush settled; a list() snapshot taken before
+          // an item was queued meanwhile would wipe that item from the screen.
+          const settled = new Set([
+            ...published.map((post) => post.clientRequestId),
+            ...failed.map((f) => f.clientRequestId),
+          ]);
+          setQueued((prev) => prev.filter((q) => !settled.has(q.clientRequestId)));
+        } catch {
+          // No fresh token while offline: the next `online` event tries again.
+        }
+      } while (again.current);
     } finally {
       flushing.current = false;
     }
