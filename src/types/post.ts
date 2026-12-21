@@ -12,3 +12,12 @@ export const PostSchema = z.object({
 });
 
 export type Post = z.infer<typeof PostSchema>;
+
+// A post the user is publishing right now: shown optimistically until the
+// API answers. Built locally, never parsed from the network.
+export interface PendingPost {
+  clientId: string;
+  username: string;
+  caption: string;
+  previewUrl: string;
+}

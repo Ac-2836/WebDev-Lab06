@@ -2,11 +2,8 @@ import { useState } from 'react';
 import { signOut } from 'firebase/auth';
 import { AuthDialog } from './auth/AuthDialog.tsx';
 import { useAuthUser } from './auth/useAuthUser.ts';
-import { EvidenceUploadForm } from './components/EvidenceUploadForm.tsx';
 import { FeedLoader } from './components/FeedLoader.tsx';
-import { StoriesStrip } from './components/StoriesStrip.tsx';
 import styles from './components/Feed.module.css';
-import { SEED_STORIES } from './data/seed.ts';
 import { auth } from './lib/firebase.ts';
 
 export function App() {
@@ -41,11 +38,7 @@ export function App() {
           Himass và TanVuu trên trang này đều do bài lab đặt ra.
         </p>
         <div className={styles.layout}>
-          <div className={styles.side}>
-            <StoriesStrip stories={SEED_STORIES} />
-            <EvidenceUploadForm signedIn={Boolean(user)} />
-          </div>
-          <FeedLoader />
+          <FeedLoader signedIn={Boolean(user)} />
         </div>
       </main>
       <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
