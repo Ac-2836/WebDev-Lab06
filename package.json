@@ -19,7 +19,8 @@
     "mcp:audit": "node --experimental-strip-types --no-warnings mcp-audit-server/src/index.ts",
     "mandan:record": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env server/mandan/record.ts",
     "postinstall": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "rbac:grant": "node --experimental-strip-types --no-warnings --env-file-if-exists=.env server/rbac/grant.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
