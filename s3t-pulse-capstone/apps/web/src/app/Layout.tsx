@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { NavLink, Outlet } from 'react-router';
+import { WebMcpBridge } from '../agent/WebMcpBridge.tsx';
 import { AuthDialog } from '../auth/AuthDialog.tsx';
 import { useAuthUser } from '../auth/useAuthUser.ts';
 import { auth } from '../lib/firebase.ts';
@@ -55,6 +56,7 @@ export function Layout() {
           </button>
         )}
       </header>
+      <WebMcpBridge />
       <AuthDialog open={signInOpen} onClose={() => dispatch({ type: 'close-sign-in' })} />
       <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
         <Outlet />
