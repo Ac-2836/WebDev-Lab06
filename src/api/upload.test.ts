@@ -12,7 +12,8 @@ import {
 //     token; throws on any non-ok status or a malformed body.
 //   putWithProgress(url, file, onProgress, signal) PUTs the File with XHR,
 //     reports progress 0..1, resolves on 2xx, rejects otherwise / on abort.
-//   createPost({ caption, mediaUrl }, token) POSTs only those two fields;
+//   createPost({ caption, mediaUrl, clientRequestId }, token) POSTs only
+//     those three fields (clientRequestId: A1 idempotency key);
 //     throws on non-ok; returns the parsed Post.
 const MiB = 1024 * 1024;
 const fileOf = (type: string, size: number, name = 'evidence') =>
@@ -188,10 +189,10 @@ describe('createPost', () => {
     __v: 0,
   };
 
-  it('posts only caption and media URL with the bearer token', async () => {
+  it('posts only caption, media URL and request id with the bearer token', async () => {
     fetchMock.mockResolvedValue(json(post, 201));
     const created = await createPost(
-      { caption: 'Handcam', mediaUrl: post.mediaUrl },
+      { caption: 'Handcam', mediaUrl: post.mediaUrl, clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10' },
       'tok'
     );
     expect(created._id).toBe(post._id);
@@ -201,13 +202,14 @@ describe('createPost', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       caption: 'Handcam',
       mediaUrl: post.mediaUrl,
+      clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10',
     });
   });
 
   it('throws with the server message on 400', async () => {
     fetchMock.mockResolvedValue(json({ error: 'Invalid request' }, 400));
     await expect(
-      createPost({ caption: '', mediaUrl: post.mediaUrl }, 'tok')
+      createPost({ caption: '', mediaUrl: post.mediaUrl, clientRequestId: '0b9f6a3e-8f1c-4c2a-9d4e-2f7b1a6c5d10' }, 'tok')
     ).rejects.toThrow(/Invalid request/);
   });
 });

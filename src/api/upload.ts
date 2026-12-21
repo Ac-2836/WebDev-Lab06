@@ -83,13 +83,17 @@ export function putWithProgress(
 }
 
 export async function createPost(
-  { caption, mediaUrl }: { caption: string; mediaUrl: string },
+  {
+    caption,
+    mediaUrl,
+    clientRequestId,
+  }: { caption: string; mediaUrl: string; clientRequestId: string },
   token: string
 ): Promise<Post> {
   const res = await fetch(`${API_URL}/api/v2/posts`, {
     method: 'POST',
     headers: authJson(token),
-    body: JSON.stringify({ caption, mediaUrl }),
+    body: JSON.stringify({ caption, mediaUrl, clientRequestId }),
   });
   return PostSchema.parse(await readJson(res));
 }

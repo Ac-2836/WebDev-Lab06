@@ -75,9 +75,12 @@ export function EvidenceUploadForm({
     abortRef.current = controller;
     const previewUrl = URL.createObjectURL(file);
     setState({ status: 'uploading', progress: 0 });
+    // One id per publish: the pending card's key and the server's
+    // idempotency key, so a retry can never save the post twice.
+    const clientRequestId = crypto.randomUUID();
     startTransition(async () => {
       onPending?.({
-        clientId: crypto.randomUUID(),
+        clientId: clientRequestId,
         username: user.displayName ?? user.email ?? 'Bạn',
         caption,
         previewUrl,
@@ -91,7 +94,10 @@ export function EvidenceUploadForm({
           (progress) => setState({ status: 'uploading', progress }),
           controller.signal
         );
-        const post = await createPost({ caption, mediaUrl: publicUrl }, token);
+        const post = await createPost(
+          { caption, mediaUrl: publicUrl, clientRequestId },
+          token
+        );
         // Updates after an await leave the transition unless wrapped again;
         // inside it they commit together with the optimistic revert, so the
         // pending card never shows next to the saved post or the alert.

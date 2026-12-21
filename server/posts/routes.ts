@@ -27,6 +27,7 @@ export function createPostsRouter({ verifyToken, cdnBaseUrl, media }: PostsRoute
 
   // Whitelist: only caption and mediaUrl are read from the body.
   const CreatePostSchema = z.object({
+    clientRequestId: z.string().uuid(),
     caption: z.string().trim().min(1).max(500),
     mediaUrl: z
       .string()
@@ -45,8 +46,17 @@ export function createPostsRouter({ verifyToken, cdnBaseUrl, media }: PostsRoute
   });
 
   router.post('/api/v2/posts', verifyFirebaseToken, async (req, res) => {
-    const { caption, mediaUrl } = CreatePostSchema.parse(req.body);
+    const { caption, mediaUrl, clientRequestId } = CreatePostSchema.parse(req.body);
     const user = requireUser(req.user);
+    const findSaved = () =>
+      Post.findOne({ authorUid: user.uid, clientRequestId }).lean();
+
+    // Slide 36: a retry of a request that was already saved gets that post.
+    const saved = await findSaved();
+    if (saved) {
+      res.status(200).json(saved);
+      return;
+    }
 
     // Slide 39: the file went straight to the bucket, so sniff it here.
     const key = mediaUrl.slice(cdnPrefix.length);
@@ -66,13 +76,20 @@ export function createPostsRouter({ verifyToken, cdnBaseUrl, media }: PostsRoute
       return;
     }
 
-    const post = await Post.create({
-      authorUid: user.uid,
-      username: user.name ?? user.email ?? 'Ẩn danh',
-      caption,
-      mediaUrl,
-    });
-    res.status(201).json(post);
+    try {
+      const post = await Post.create({
+        authorUid: user.uid,
+        username: user.name ?? user.email ?? 'Ẩn danh',
+        caption,
+        mediaUrl,
+        clientRequestId,
+      });
+      res.status(201).json(post);
+    } catch (err) {
+      // A concurrent repeat won the unique index: answer with its post.
+      if ((err as { code?: number }).code !== 11000) throw err;
+      res.status(200).json(await findSaved());
+    }
   });
 
   return router;
