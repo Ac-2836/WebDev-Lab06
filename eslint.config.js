@@ -5,7 +5,7 @@ import globals from 'globals';
 
 export default tseslint.config(
   { ignores: ['dist/**', 'evidence/**', 'test-results/**', 'server/generated/**',
-    'playwright-report/**'] },
+    'playwright-report/**', 's3t-pulse-capstone/**'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   reactHooks.configs.flat.recommended,

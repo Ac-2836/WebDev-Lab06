@@ -10,6 +10,6 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'jsdom',
     env: loadEnv(mode, process.cwd(), ''),
-    exclude: ['node_modules/**', 'tests/e2e/**'],
+    exclude: ['node_modules/**', 'tests/e2e/**', 's3t-pulse-capstone/**'],
   },
 }));

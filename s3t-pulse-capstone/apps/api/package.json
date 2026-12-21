@@ -1,0 +1,16 @@
+{
+  "name": "@s3t-pulse/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "firebase-admin": "^14.6.0",
+    "mongoose": "^8.24.13",
+    "pusher": "^5.3.4",
+    "zod": "^4.6.7"
+  }
+}
