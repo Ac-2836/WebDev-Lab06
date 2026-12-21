@@ -9,6 +9,7 @@ agent must follow on every change.
 - Client: React 19, Vite 8, TypeScript 6 (strict), CSS Modules, Zod 4,
   Firebase Auth v10+ modular API, pusher-js.
 - API: Node 22 (`--experimental-strip-types`), Express 5, Mongoose 8,
+  Prisma 7.10 on PostgreSQL 17 (roles, append-only moderation audit),
   firebase-admin, pusher, AWS SDK v3 S3 client (presigned PUT), multer 2.
 - Storage: any S3-compatible bucket (RustFS locally, Cloudflare R2 / S3
   in production). MongoDB stores only the media URL.
@@ -22,9 +23,10 @@ agent must follow on every change.
 ```sh
 npm ci
 cp .env.example .env              # fake values; never commit .env
-# MongoDB replica set (27019), soketi (6002), RustFS (9000): run the
-# docker commands in the comments of .env.example (change streams need
-# the replica set)
+# MongoDB replica set (27019), PostgreSQL (5434), soketi (6002), RustFS
+# (9000): run the docker commands in the comments of .env.example (change
+# streams need the replica set)
+npm run db:migrate                # PostgreSQL schema, trigger, roles
 firebase emulators:start --only auth --project demo-lab6   # port 9199
 npm run storage:setup             # bucket, public-read policy, CORS
 npm run server                    # API on PORT (3002)

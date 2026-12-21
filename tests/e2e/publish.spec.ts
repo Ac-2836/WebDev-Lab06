@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { CORS, USER, stubAuthEmulator } from './stubs.ts';
+import { CORS, USER, stubAuthEmulator, stubRoles } from './stubs.ts';
 
 // Publish flow against the production build. The API, object storage and
 // the Firebase Auth Emulator endpoints are all stubbed, so CI needs none of
@@ -50,6 +50,7 @@ test.beforeEach(async ({ page }) => {
   });
   page.on('pageerror', (err) => errors.push(err.message));
   await stubAuthEmulator(page);
+  await stubRoles(page);
   await stubStorage(page);
 });
 

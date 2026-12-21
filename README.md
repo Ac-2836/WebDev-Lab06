@@ -21,6 +21,7 @@ fictional training scenario.
 Browser (React 19, Vite build)
   |  GET /api/v2/posts, /api/v2/mandan/matches     (same origin in production)
   |  POST /api/v2/media/sign, /api/v2/posts        (Firebase ID token)
+  |  GET /api/v2/me, DELETE /api/v2/posts/:id       (moderators, A2)
   |  PUT image  ------------------------------->  S3-compatible bucket
   |                                                (RustFS local, Cloudflare R2)
   |  WebSocket  <---- Pusher channels `posts`, `mandan`
@@ -30,9 +31,14 @@ Express 5 API (server/)
   - verifies Firebase ID tokens with firebase-admin (project id only)
   - signs 120 s presigned PUT URLs; MongoDB stores only the media URL
   - Mongoose 8 models Post and Match; Change Streams on both
-    -> one Pusher delta per insert (server/realtime/watch-inserts.ts)
+    -> one Pusher delta per insert, and per post removal
+       (server/realtime/watch-inserts.ts)
+  - Prisma 7 on PostgreSQL: users, roles, user_roles and the append-only
+    moderation_audit log; a removal commits the audit row and the MongoDB
+    delete together (server/moderation/)
   - serves dist/ when SERVE_CLIENT=true
 MongoDB replica set (local Docker, Atlas in production)
+PostgreSQL 17 (local Docker on 5434, Render Postgres or Neon in production)
 ```
 
 - Client state: the feed and the tracker fetch once, then merge
@@ -44,7 +50,8 @@ MongoDB replica set (local Docker, Atlas in production)
 
 ## Stack
 
-React 19 + TypeScript strict + Zod + Vite, Express 5 + Mongoose 8, Pusher
+React 19 + TypeScript strict + Zod + Vite, Express 5 + Mongoose 8, Prisma 7
++ PostgreSQL, Pusher
 protocol, Firebase v10+ modular auth, S3-compatible presigned uploads,
 Sentry (`@sentry/react`, lazy-loaded), MCP server v2
 (`@modelcontextprotocol/server`), AI SDK `ToolLoopAgent`.
@@ -54,13 +61,15 @@ Sentry (`@sentry/react`, lazy-loaded), MCP server v2
 ```bash
 npm ci
 cp .env.example .env    # placeholder values; never commit .env
-# start MongoDB (replica set), soketi and RustFS with the docker commands
-# in .env.example, then:
+# start MongoDB (replica set), PostgreSQL, soketi and RustFS with the
+# docker commands in .env.example, then:
+npm run db:migrate      # PostgreSQL tables, audit trigger, roles
 firebase emulators:start --only auth --project demo-lab6
 npm run storage:setup   # bucket, public-read policy, CORS (RustFS)
 npm run server          # API on 3002, seeds posts and the Man Dan season
 npm run dev             # client on 5175
 npm run mandan:record -- 0 1   # record the next matchday (live update)
+npm run rbac:grant -- <email> moderator   # after that user signed in once
 ```
 
 ## Checks

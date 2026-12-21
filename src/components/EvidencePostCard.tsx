@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Heart, Share2, ShieldCheck } from 'lucide-react';
+import { Heart, Share2, ShieldCheck, Trash2 } from 'lucide-react';
 import type { QueuedUpload } from '../offline/upload-queue.ts';
 import type { PendingPost, Post } from '../types/post.ts';
 import styles from './Feed.module.css';
 
 export interface PostProps {
   post: Post;
+  /** Moderators only (A2): opens the remove dialog. */
+  onRemove?: () => void;
 }
 
 const DATE_FORMAT = new Intl.DateTimeFormat('vi-VN', {
@@ -26,7 +28,7 @@ async function sharePost(post: Post) {
 
 // Like and Verify keep a stable name and expose state through aria-pressed;
 // the verified state is also shown as a text badge (never colour alone).
-export function EvidencePostCard({ post }: PostProps) {
+export function EvidencePostCard({ post, onRemove }: PostProps) {
   const headingId = useId();
   const [liked, setLiked] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -74,6 +76,16 @@ export function EvidencePostCard({ post }: PostProps) {
           <Share2 aria-hidden='true' size={18} />
           Chia sẻ
         </button>
+        {onRemove && (
+          <button
+            type='button'
+            aria-label={`Gỡ bài của ${post.username}`}
+            onClick={onRemove}
+          >
+            <Trash2 aria-hidden='true' size={18} />
+            Gỡ bài
+          </button>
+        )}
       </div>
     </article>
   );

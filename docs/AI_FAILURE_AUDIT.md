@@ -304,3 +304,31 @@
 - **Verification Evidence:** Audit server tests 37 passed; on the preview
   `audit_wcag_route` reports 0 violations for `/` and `/?view=tracker`;
   `scan_env_secrets` on `.` reports 115 files, 0 findings.
+
+## AI Failure 09 (Bonus A1): the posts delta drops the clientRequestId
+
+- **AI Prompt:** A1.4: hide a pending card as soon as its post is in the
+  feed, whichever of the 201 and the Pusher delta comes first.
+- **AI Generated Code:** `src/components/EvidenceFeed.tsx` (commit
+  `3e09b22`) hides a pending or queued card whose id is in
+  `posts.map((p) => p.clientRequestId)`, and the server saves the id
+  (`1851640`). The AI never extended the change stream mapping in
+  `server/posts/change-stream.ts`, which still built the delta from six
+  fields, so a Pusher delta never carried `clientRequestId`. The feed
+  tests passed because they fed hand-written deltas that already had it.
+- **Risk:** In a real browser, a delta that lands before the 201 shows the
+  post next to its still-pending card until the 201 arrives; for an
+  offline-queued item flushed from another tab, the "Chờ đồng bộ" card
+  stays next to the published post until that tab's own flush settles.
+  The A1 contract and PR #5 claimed the opposite.
+- **Detection Method / DevTools Proof:** Reading `server/posts/` while
+  adding the A2 `removed` delta: `toEvent` has no `clientRequestId`. The
+  red test (commit `20a6615`) feeds a saved document with an id through
+  the mapping and the parsed event has no `clientRequestId`.
+- **Engineering Refactor / Manual Fix:** The mapping (`toPostEvent`) adds
+  `clientRequestId` when the document has one; seed posts keep no key
+  (commit `f6e803b`).
+- **Verification Evidence:** Vitest server/posts 22 passed. Real stack: a
+  pusher-js client on soketi saw the `posts/inserted` delta of a post
+  published from the UI carry the same `clientRequestId` as the request
+  body (`docs/VERIFICATION.md`, Bonus A2).

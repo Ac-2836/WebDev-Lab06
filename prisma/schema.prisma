@@ -1,0 +1,53 @@
+// A2: identity and governance live in PostgreSQL; posts stay in MongoDB.
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        Int        @id @default(autoincrement())
+  uid       String     @unique
+  email     String?
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  roles     UserRole[]
+
+  @@map("users")
+}
+
+model Role {
+  id    Int        @id @default(autoincrement())
+  name  String     @unique
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId Int  @map("user_id")
+  roleId Int  @map("role_id")
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+// Append-only: a trigger in the first migration rejects UPDATE, DELETE and
+// TRUNCATE. Rows are written with parameterized raw SQL.
+model ModerationAudit {
+  id              BigInt   @id @default(autoincrement())
+  action          String
+  targetId        String   @map("target_id")
+  actorUid        String   @map("actor_uid")
+  reason          String
+  snapshot        Json
+  actionTimestamp DateTime @default(now()) @map("action_timestamp") @db.Timestamptz(3)
+
+  @@index([targetId, actionTimestamp])
+  @@map("moderation_audit")
+}

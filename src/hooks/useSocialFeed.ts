@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { mergePostDelta } from '../feed/merge-post-delta.ts';
+import { dropRemovedPost, mergePostDelta } from '../feed/merge-post-delta.ts';
 import { createPusherClient } from '../lib/pusher.ts';
 import type { Post } from '../types/post.ts';
 
@@ -15,6 +15,10 @@ export function useSocialFeed(initialPosts: Post[]) {
     const channel = pusher.subscribe(CHANNEL);
     channel.bind('inserted', (rawDoc: unknown) => {
       setPosts((prev) => mergePostDelta(prev, rawDoc));
+    });
+    // A2: a moderator removed a post; every open feed drops it.
+    channel.bind('removed', (raw: unknown) => {
+      setPosts((prev) => dropRemovedPost(prev, raw));
     });
 
     return () => {
@@ -32,5 +36,10 @@ export function useSocialFeed(initialPosts: Post[]) {
     setPosts((prev) => mergePostDelta(prev, rawDoc));
   }, []);
 
-  return { posts, addPost };
+  // The moderator's own removal, without waiting for the delta.
+  const dropPost = useCallback((id: string) => {
+    setPosts((prev) => dropRemovedPost(prev, { _id: id }));
+  }, []);
+
+  return { posts, addPost, dropPost };
 }

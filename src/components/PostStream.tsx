@@ -8,9 +8,11 @@ interface PostStreamProps {
   posts: Post[];
   pending: PendingPost[];
   queued?: QueuedUpload[];
+  /** Set for moderators only: each post gets a remove button. */
+  onRemove?: (post: Post) => void;
 }
 
-export function PostStream({ posts, pending, queued = [] }: PostStreamProps) {
+export function PostStream({ posts, pending, queued = [], onRemove }: PostStreamProps) {
   const headingId = useId();
 
   return (
@@ -32,7 +34,7 @@ export function PostStream({ posts, pending, queued = [] }: PostStreamProps) {
           ))}
           {posts.map((post) => (
             <li key={post._id}>
-              <EvidencePostCard post={post} />
+              <EvidencePostCard post={post} onRemove={onRemove && (() => onRemove(post))} />
             </li>
           ))}
         </ol>

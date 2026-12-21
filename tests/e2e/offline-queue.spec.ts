@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CORS, USER, stubAuthEmulator } from './stubs.ts';
+import { CORS, USER, signIn, stubAuthEmulator, stubRoles } from './stubs.ts';
 
 // A1 (slide 36) in real Chromium: the IndexedDB queue survives a reload,
 // the browser's own `online` event flushes it once, and a double click
@@ -54,17 +54,6 @@ async function stubApi(page: Page): Promise<Api> {
   return api;
 }
 
-async function signIn(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Đăng nhập' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Email').fill(USER.email);
-  // Stubbed emulator: any value is accepted, nothing real is sent.
-  await dialog.getByLabel('Mật khẩu').fill(`e2e-${Date.now()}`);
-  await dialog.getByRole('button', { name: 'Đăng nhập' }).click();
-  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
-}
-
 async function fillEvidence(page: Page) {
   await page.getByLabel(/Ảnh bằng chứng/).setInputFiles({
     name: 'frame.png',
@@ -95,6 +84,7 @@ const storedCount = (page: Page) =>
 
 test.beforeEach(async ({ page }) => {
   await stubAuthEmulator(page);
+  await stubRoles(page);
 });
 
 test('keeps an offline publish across a reload and sends it once when online', async ({
