@@ -402,7 +402,8 @@ I say otherwise.
   request, merged with a merge commit (no squash, no rebase) so every
   atomic commit stays in `main`. CI must be green and the verification
   task done before the pull request is opened for review. I review and
-  merge every pull request; the AI never merges its own.
+  approve every pull request; after my approval the AI merges it (merge
+  commit) and ticks the homework's WBS rows.
 - Commit scope is the homework id (`hw1`, `hw2`, `hw3`). The slides mandate
   no exact homework commit messages; `TASK_DECOMPOSITION.md` is the source.
 - Each view has its own URL so it can be submitted and audited on its own:

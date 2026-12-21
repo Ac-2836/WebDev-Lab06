@@ -89,4 +89,5 @@ findings for `src`.
 - No AI attribution lines in commits or PRs.
 - A defect the AI introduced and a human caught gets a `fix(...)` commit
   and an entry in `docs/AI_FAILURE_AUDIT.md`.
-- Never merge your own PR; a human reviews and merges.
+- A human reviews and approves every PR; merge it (merge commit, no squash
+  or rebase) only after that approval.
