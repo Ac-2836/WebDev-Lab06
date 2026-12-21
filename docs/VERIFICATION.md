@@ -141,7 +141,7 @@ run; Lighthouse reports TBT as its lab proxy.
 
 ## AI failures caught
 
-Five, logged in `docs/AI_FAILURE_AUDIT.md`: vi.mock hoisting (01), a
+Five In-class (01-05), logged in `docs/AI_FAILURE_AUDIT.md`: vi.mock hoisting (01), a
 `beforeEach` returning the spy as teardown (02), two test type errors
 hidden by Vitest (03, 04), and an upload form that overflowed at 375 px
 only with Linux fonts, caught by the Playwright suite in CI (05).
@@ -270,5 +270,8 @@ approval key, which the implementation renamed.
 - **The patch proposer fixes only `type="button"`.** Labels and element
   changes need wording or design decisions, so they are reported in
   `manual`, not guessed.
+- **AI Failure 06 (HW 2).** The first CI run of PR #2 failed because the
+  workflow installed Chromium after the Vitest step that now needs it;
+  fixed in `eedb626`, logged in `docs/AI_FAILURE_AUDIT.md`.
 - **A real model run was not made.** The agent is tested with the AI SDK
   mock model; `QA_AGENT_MODEL` needs a gateway key the repo does not hold.
