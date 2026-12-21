@@ -703,3 +703,43 @@ rubric). Submitted together with the homework.
 - Local PostgreSQL in Docker on port 5434 (5432 is taken on this
   machine); CI uses a `postgres:17` service; production uses a managed
   PostgreSQL (Render or Neon), created by me.
+
+### A3: Streamable HTTP MCP PR reviewer (slide 38)
+
+- **Stateless endpoint.** `mcp-audit-server` also serves `POST /mcp` over
+  Streamable HTTP (v2 SDK `createMcpHandler`, a fresh server per request),
+  listening on `127.0.0.1` only. Before the SDK sees a request: an `Origin`
+  outside the allowlist, or no `Origin` at all, is `403`; a `Host` that is
+  not the loopback listener is `403` (DNS rebinding); another path is
+  `404`, `GET` / `DELETE` are `405`. The SDK checks `MCP-Protocol-Version`
+  (unsupported: `400`) and the method. Same three tools and the same
+  `isError` frames as stdio.
+- **Web Vitals tool.** A fourth read-only tool, `measure_web_vitals({ url })`,
+  loads the page in headless Chromium and reports LCP and CLS from
+  `PerformanceObserver`, plus the longest Event Timing entry for one click
+  on the first button in `main` (an INP sample, not field INP); same
+  localhost-only host rule as `audit_wcag_route`.
+- **Gemini binding.** `agent/pr-reviewer/` uses `@google/genai` (Interactions
+  API, `interactions.create` with `previous_interaction_id`) and the v2 MCP
+  client over Streamable HTTP; the MCP v1 SDK stays out (it is only an
+  optional peer of `@google/genai` and is not installed). MCP tools become
+  Gemini function declarations with their snake_case names; only tools
+  annotated `readOnlyHint: true` are offered, so the patch tool is never
+  reachable. A call to any other name gets an error result without
+  touching MCP. At most 8 model turns. Model from `GEMINI_MODEL`, default
+  `gemini-flash-latest`; the key from `GEMINI_API_KEY`.
+- **Review comment.** The reviewer posts (or updates) one PR comment: a
+  Markdown table of every tool call (tool, input, result, status), the
+  model's summary, and the line "Human maintainer sign-off required before
+  merge". Table cells are escaped.
+- **CI guardrails.** Workflow `.github/workflows/pr-review.yml` on
+  `pull_request` (never `pull_request_target`): fork PRs get no secrets and
+  the job skips the model with a notice. `permissions: contents: read,
+  pull-requests: write` (comments only); the bot cannot push or merge.
+  It builds the PR, starts the preview and the MCP HTTP server, runs the
+  reviewer, and never fails the PR on findings: the human decides.
+  Branch protection on `main` (required review, no bypass) is a repository
+  setting I change myself.
+- The Gemini key is mine: created in Google AI Studio and added by me as
+  the repository secret `GEMINI_API_KEY`; it never enters the repo, logs or
+  chat.
