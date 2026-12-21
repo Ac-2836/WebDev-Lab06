@@ -88,3 +88,10 @@ npx playwright test     # e2e against vite preview of the build
 
 Deployment: `docs/DEPLOYMENT.md`. Rules, task decomposition, verification
 and the AI failure audit are in `docs/`.
+
+## Capstone: S3T Pulse
+
+`s3t-pulse-capstone/` is the slides 40-44 capstone, a separate npm
+workspace monorepo (`apps/web`, `apps/api`, `packages/mcp-audit`) with
+its own lockfile, checks and CI (`.github/workflows/capstone.yml`). See
+`s3t-pulse-capstone/README.md`; the root lint and Vitest skip that folder.
