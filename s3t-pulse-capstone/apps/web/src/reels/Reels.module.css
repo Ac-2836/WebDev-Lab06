@@ -5,6 +5,11 @@
   padding: 0;
 }
 
+/* Keeps the footer below the fold until the cards arrive. */
+.loading {
+  min-height: 100dvh;
+}
+
 .reel {
   container-type: inline-size;
   display: grid;

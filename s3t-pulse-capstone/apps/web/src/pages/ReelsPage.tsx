@@ -46,7 +46,7 @@ export function ReelsPage() {
         records.
       </p>
       {load.status === 'error' && <p role='alert'>Could not load reels: {load.error}</p>}
-      <div className={styles.feed}>
+      <div className={load.status === 'loading' ? `${styles.feed} ${styles.loading}` : styles.feed}>
         {load.reels.map((reel) => (
           <ReelCard key={reel._id} reel={reel} onCount={setCount} />
         ))}
