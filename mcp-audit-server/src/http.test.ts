@@ -125,7 +125,7 @@ describe('streamable http endpoint', () => {
 
       const result = await client.callTool({ name: 'scan_env_secrets', arguments: { dir: 'leaky' } });
       expect(result.isError).toBe(true);
-      expect(result.structuredContent).toMatchObject({ findings: [{ file: 'leaky/src/config.ts' }] });
+      expect(result.structuredContent).toMatchObject({ findings: [{ file: 'src/config.ts', rule: 'aws-access-key' }] });
       expect(JSON.stringify(result)).not.toContain(AWS_KEY);
     } finally {
       await client.close();
