@@ -95,3 +95,6 @@ and the AI failure audit are in `docs/`.
 workspace monorepo (`apps/web`, `apps/api`, `packages/mcp-audit`) with
 its own lockfile, checks and CI (`.github/workflows/capstone.yml`). See
 `s3t-pulse-capstone/README.md`; the root lint and Vitest skip that folder.
+
+Live capstone: https://webdev-lab06-capstone.onrender.com (web) and
+https://webdev-lab06-capstone-api.onrender.com/api/health (API health).

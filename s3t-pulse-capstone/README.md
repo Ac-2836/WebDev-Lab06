@@ -80,10 +80,13 @@ CI: `../.github/workflows/capstone.yml` runs all five with MongoDB and soketi
 services. Measured results are in `../docs/VERIFICATION.md`, section
 "Capstone: S3T Pulse".
 
-## Not done
+## Live staging
 
-- **Live staging.** It needs the student's own accounts (Render, MongoDB
-  Atlas, Pusher, R2 or S3, Firebase, Sentry DSN); everything here ran on the
-  local stack.
-- **Sentry in a real project.** The code path is tested with a mocked SDK;
-  no event was sent, because no DSN is set.
+- Web: https://webdev-lab06-capstone.onrender.com
+- API health: https://webdev-lab06-capstone-api.onrender.com/api/health
+- The web is a Render Static Site. Its `/*` rewrite serves `/index.html`
+  for direct `/tracker` and `/dossier/:id` navigation. The API is a
+  separate Render Web Service using the `s3tpulse` Atlas database.
+- Public route, API, accessibility and console checks are documented in
+  `../docs/VERIFICATION.md`. Signed-in production mutations and receipt
+  of a Sentry event remain to be verified; local tests cover those flows.

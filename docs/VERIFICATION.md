@@ -569,8 +569,9 @@ set); it is recorded here and not used as a result.
 
 ### Deviations and known limits
 
-- **Not deployed.** Live staging needs the student's accounts; all of the
-  above ran locally. Sentry is tested with a mocked SDK only (no DSN).
+- **Live staging now deployed.** The local results above remain local;
+  the separate production checks are recorded below. Sentry has a DSN in
+  the deployed client, but a received test event has not been verified.
 - **The capstone CI is `.github/workflows/capstone.yml`** at the repository
   root, not the slide's nested `ci.yml`: GitHub reads workflows only from
   the root.
@@ -579,6 +580,37 @@ set); it is recorded here and not used as a result.
   100, so it was not split.
 - **E2E stubs the API and the Auth Emulator in the browser;** the real
   stack is covered by the table above, not by CI.
+
+### Live staging on Render (2026-12-24, C4.6)
+
+| Service | Public URL | Configuration |
+|---|---|---|
+| Static Site | https://webdev-lab06-capstone.onrender.com | `s3t-pulse-capstone/`, `npm ci && npm run build`, publish `apps/web/dist`, rewrite `/*` to `/index.html` |
+| API Web Service | https://webdev-lab06-capstone-api.onrender.com | `s3t-pulse-capstone/`, `npm ci`, `npm run api`, health `/api/health`, Node 22 |
+
+The API uses a separate `s3tpulse` database in the Atlas cluster shared
+with Homework. The two services use the existing Pusher, Firebase and
+Supabase Storage projects. No production credential is in the repository.
+`webdev-lab06-capstone.onrender.com` is in Firebase Auth's authorized
+domains. The client uses the API origin through `VITE_API_URL`; API CORS
+allows that Static Site origin.
+
+| Production check | Observed result |
+|---|---|
+| Render deploys | API and Static Site both `Live`, commit `7d14917`; rewrite rule saved |
+| `GET /api/health`, `/api/reels`, `/api/matches`, `/api/reactions` | 200; health `{"status":"ok"}`, 4 reels, 8 matches, 3 reactions |
+| No-token `POST` to petition, reactions and media sign | 401 for all three |
+| Direct navigation to `/`, `/tracker`, `/dossier/:id` | 200; each route has its expected single main heading; `/tracker` and dossier also survive direct reload |
+| Tracker data | Four consecutive losses, 7th of 8, one point from safety |
+| axe-core 4.14.1 on three routes at 375 and 1350 px | Zero violations in all six runs |
+| Browser console and horizontal overflow in those six runs | Zero console/page errors; zero positive horizontal overflow |
+| Screenshots and machine-readable results | `evidence/capstone/live-{reels,tracker,dossier}-{375,1350}.png`, `live-verification.json` (local, git-ignored) |
+
+The live checks above are read-only except the three requests that must
+return 401. A signed-in production petition, photo upload, fan reaction,
+two-tab Pusher delta, received Sentry event and live Lighthouse run have
+not yet been observed. Their local-stack tests and prior local Lighthouse
+measurements above do not establish those production outcomes.
 
 ## HW 3: Production verification (Render, H3.10)
 
