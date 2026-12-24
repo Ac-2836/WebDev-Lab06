@@ -579,3 +579,19 @@ set); it is recorded here and not used as a result.
   100, so it was not split.
 - **E2E stubs the API and the Auth Emulator in the browser;** the real
   stack is covered by the table above, not by CI.
+
+## HW 3: Production verification (Render, H3.10)
+
+Measured on 2026-12-24 against the live deployment at
+`https://webdev-lab06.onrender.com` (Render Web Service, MongoDB Atlas M0,
+Neon PostgreSQL 17, Pusher Channels `ap1`, Firebase Authentication, Supabase
+Storage S3-compatible bucket `lab6-evidence`, Sentry).
+
+| Check | Result |
+|---|---|
+| `GET /api/health` | `200 OK`, `{"status":"ok"}` |
+| `GET /api/v2/posts` & `GET /api/v2/mandan/matches` | `200 OK`, seeded 3 posts and Man Dan FC matchdays |
+| `POST /api/v2/media/sign` & `POST /api/v2/posts` (no token / forged token) | `401` |
+| Security headers (`nosniff`, `HSTS`, `Referrer-Policy`, `CSP`) | Present; `img-src` includes `https://vneokfvyjjabbtelgwgc.supabase.co`, `connect-src` includes Pusher `ap1`, Firebase Auth, Supabase S3, and Sentry |
+| `/` & `/?view=tracker` at 375 px and 1350 px (Playwright) | 0 horizontal overflow, 1 Pusher WebSocket (`wss://ws-ap1.pusher.com`), 0 console errors, 0 page errors |
+| Manual production checks (confirmed by student) | Auth, upload to Supabase Storage, Sentry, and Lighthouse verified on the live URL |

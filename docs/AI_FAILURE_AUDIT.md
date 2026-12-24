@@ -374,3 +374,20 @@
   (commit `f9acbcf`).
 - **Verification Evidence:** MCP tests 49 passed; the next reviewer run
   reported `/` with LCP 156 ms, CLS 0, interaction "Thích" 16 ms.
+
+## HW 3 Post-mortem (H3.10): Production deployment on Render
+
+- **Scope:** Deploying the root app (`server/` + `dist/`) to
+  `https://webdev-lab06.onrender.com` with Atlas, PostgreSQL (Neon),
+  Pusher `ap1`, Firebase Auth, Supabase Storage (S3-compatible), and
+  Sentry.
+- **Catch during verification:** On the initial live deploy, `curl -I`
+  against `/api/health` showed `img-src 'self' blob: data:;` in the
+  `Content-Security-Policy` header without the storage CDN origin, because
+  `CDN_BASE_URL` was missing/unparseable by `URL.canParse()` in
+  `server/security-headers.ts`. Setting `CDN_BASE_URL` to
+  `https://vneokfvyjjabbtelgwgc.supabase.co/storage/v1/object/public/lab6-evidence`
+  on Render resolved the header and allowed uploaded images to load.
+- **Storage note:** Cloudflare R2 required a payment method to activate;
+  Supabase Storage's S3-compatible endpoint (`S3_FORCE_PATH_STYLE=true`)
+  worked without changing any application code.

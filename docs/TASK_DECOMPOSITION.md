@@ -93,7 +93,7 @@ Branch `hw3/streak-tracker-deploy`.
 | - [x] H3.7 E2E streak edges | Core | hw3 | Playwright with a stubbed API: active streak, streak ended by a draw, second-from-bottom marker, button names, table headers and 375 px as in the feed suite (the live event is covered by H3.5) | `test(hw3): add playwright streak-edge e2e for the tracker` | `tests/e2e/tracker.spec.ts` |
 | - [x] H3.8 Sentry observability | Awareness | hw3 | `@sentry/react` (new dependency); init only with `VITE_SENTRY_DSN`; `browserTracingIntegration()`; own API origin as propagation target; error boundary with accessible fallback; no request to Sentry without a DSN | `feat(hw3): add sentry error and web vitals observability` | `src/lib/observability.ts`, `src/main.tsx`, `.env.example` |
 | - [x] H3.9 Deployment guide | Core | hw3 | Render + Atlas + Pusher + Firebase + R2 + Sentry, step by step; every variable in `.env.example`; README architecture section | `docs(hw3): add render deployment guide and architecture readme` | `docs/DEPLOYMENT.md`, `README.md`, `.env.example` |
-| - [ ] H3.10 Production verification and post-mortem | Core | hw3 | On the URL I deploy: section 10 checklist; HW 3 post-mortem | `docs(hw3): record production verification and post-mortem` | `docs/VERIFICATION.md`, `docs/AI_FAILURE_AUDIT.md` |
+| - [x] H3.10 Production verification and post-mortem | Core | hw3 | On the URL I deploy: section 10 checklist; HW 3 post-mortem | `docs(hw3): record production verification and post-mortem` | `docs/VERIFICATION.md`, `docs/AI_FAILURE_AUDIT.md` |
 
 ## Bonus A4: Security, Magic-Byte Sniffing & INP Hardening
 
